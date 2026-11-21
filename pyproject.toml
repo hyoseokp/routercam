@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "color-router-camera"
+version = "1.0.0"
+description = "Camera model (lens pupil, color router, photodiodes, noise, decoder, CIEDE2000) and design loop for multilayer color routers"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Hyoseok Park" }]
+requires-python = ">=3.10"
+dependencies = ["torch>=2.6", "numpy>=2", "scipy", "spectra-rcwa>=1.1"]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.scripts]
+crcam = "crcam.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+crcam = ["*.json"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]

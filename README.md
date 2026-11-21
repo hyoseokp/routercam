@@ -1,5 +1,7 @@
 # color-router-camera
 
+![A lens pupil focused near the corner of a 4:3 sensor, and a magnified unit cell of the router with its layers shifted toward the optical axis](docs/hero.png)
+
 A camera model for color routers and the design loop that uses it. A color router is a stack of patterned SiN layers in
 SiO2 above the photodiodes of an image sensor; it sorts light by wavelength into the four photodiodes of a 2 x 2 Bayer
 unit instead of absorbing it in color filters. This package computes what such a sensor delivers behind a real lens and

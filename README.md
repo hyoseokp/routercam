@@ -97,6 +97,44 @@ curve = evaluate(z["mask"], z["a"], [0.25] * 16, "data/test_crops.npz", "data/cf
 print(gain.summarize(test, curve)["gain"])
 ```
 
+## Graphical interface
+
+```bash
+crcam gui runs/r16                                      # a design run, also while it is running
+crcam gui runs/r16/best_binary.npz --layers 0.25x16     # a design file
+crcam gui --lens triplet                                # an empty stack behind the example triplet of crcam.lens
+```
+
+![crcam gui with a 16-layer router: the lens and the sensor, the pixel at the selected sensor point with its layers moved toward the optical axis, the plane waves of the pupil colored by the photodiode that receives them, the light on the photodiode plane and the spectral response](docs/gui.png)
+
+`crcam gui` serves a page on http://127.0.0.1:8765 (this machine only) and opens it in the browser.
+
+* **Lens and sensor, in mm.** The elements of a lens prescription with its stop, or the stop of the ideal pupil, the
+  sensor with the field points of the design, and the rays to a sensor point at the selected wavelength. A click on the
+  sensor selects the point.
+* **Pixel at that point, in um.** Every layer of the stack as a solid: the router layers with their shift at this point,
+  microlenses, filters with their grid, the anti-reflection layer, silicon and trenches. The stack can be exploded, cut
+  by a section plane and repeated over 3 x 3 unit cells. The plane waves of the pupil are drawn as rays that meet at the
+  focus of the lens, and the dashed line is the refracted chief ray along which the layers are moved. Three devices are
+  shown and solved alike: the router pixel, the color-filter pixel, and the router on color filters (the filters and
+  grid of the color-filter pixel on the photodiodes under the router). **Pixel** sets the architecture and the
+  photodiode model.
+* **Pupil and solution.** The pupil in direction-sine space, one cell per plane wave, colored by weight, by wavefront
+  error (a lens) or, after **Solve**, by the photodiode that receives the plane wave. Solve runs the coupled-wave
+  solver for the thresholded pattern at the selected point, as the test does, with the orders and the pupil grid of the
+  ribbon. It gives the light on the photodiode plane at the nine wavelengths, for the whole pupil or for one plane wave,
+  and the spectral response of the four photodiodes, drawn together for the devices that were solved at the point.
+* **Design run.** **Start** runs `crcam design` in a process of its own, or resumes the run of a folder, and the page
+  follows the folder: objective, gain by exposure, shift coefficients and beta against the step, the layer patterns and
+  the 3D stack as they change, and with "after each step" the solution as well. A run that was started elsewhere, for
+  example on a GPU node, is followed in the same way when its folder is opened. The dialog designs the router pixel or
+  the router on color filters (on silicon), and "Small demo" fills in a four-layer design on synthetic scenes that takes
+  a few seconds per step on one CPU thread.
+
+![A design run followed in crcam gui: objective, gain by exposure, shift coefficients and beta against the step](docs/gui_run.png)
+
+The 3D views use three.js, which the page loads from a CDN, so the browser needs network access the first time.
+
 ## Model
 
 | Part | Module | What it computes |
@@ -116,6 +154,7 @@ print(gain.summarize(test, curve)["gain"])
 | Lens | `lens` | sequential ray tracing of a lens prescription: pupil, chief ray and optical path difference at a field point |
 | Processing | `isp` | raw mosaic, Malvar-He-Cutler demosaicing, white balance, 3 x 3 color correction matrix |
 | Image metrics | `metrics` | ColorChecker CIEDE2000 after color correction, luminance SNR and SNR10, slanted-edge SFR and MTF50 |
+| Interface | `gui` | the data of the views (geometry, rays, pupil, stack, solution, run history) and the local server of `crcam gui` |
 
 ## Beyond the model of the paper
 
@@ -147,7 +186,9 @@ test = evaluate(mask, a, [0.25] * 16, "data/test_crops.npz", "data/cfa.csv", pho
 * Microlens: spherical, one per pixel or per sub-pixel (`ml_pitch_um`), cut into layers. Filters: a dye layer whose
   absorption alone gives the filter curve divided by `other_losses` (0.85), since the reflections are now computed. Grid
   between the filters: `grid_index` about 1.25 for a low-index dielectric, 1.0 for an air gap, complex for a metal.
-  Microlenses and filters move toward the optical axis with the chief ray by their height times tan(theta_0).
+  Microlenses and filters move toward the optical axis with the chief ray by their height times tan(theta_0). Under a
+  router the filters lie directly below it, or with `gap_um` of SiO2 in between on the photodiodes, where the router
+  has sorted the light.
 * Trenches: `dti_depth_um` up to the full silicon depth, `dti_width_um`, on the pixel lattice or, with `dti_pitch_um` (and
   `ml_pitch_um`) at half the pixel pitch, 2 x 2 sub-pixels under one filter that are read out together.
 * `photodiode` selects how the silicon counts light. `"column"`: the flux into the silicon through the pixel square times
@@ -214,7 +255,8 @@ The tests need no data (the scenes are synthetic). They compare the package with
 that produced the results of the paper, on small cases (two layers, few plane waves and orders), and check the pieces
 separately: pupil sampling, transfer functions, decoder and score, objective and its gradient, pattern operations and the
 exposure gain. The silicon photodiodes are checked against thin-film optics at normal incidence, and the slanted-edge SFR
-against the response of an ideal pixel aperture. On some Windows builds of PyTorch
+against the response of an ideal pixel aperture. The data behind the graphical interface is checked against the test, and
+a short design run is followed from its folder. On some Windows builds of PyTorch
 the batched complex inverse on the CPU fails with more than one intra-op thread; the tests use one thread.
 
 ## License

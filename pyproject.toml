@@ -23,7 +23,7 @@ crcam = "crcam.cli:main"
 where = ["src"]
 
 [tool.setuptools.package-data]
-crcam = ["*.json"]
+crcam = ["*.json", "gui/static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

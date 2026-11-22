@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>crcam</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+<script type="importmap">
+{"imports": {"three": "https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js",
+             "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}
+</script>
+</head>
+<body>
+<header id="ribbon">
+  <div class="brand">crcam</div>
+  <div class="group"><div class="buttons">
+      <button id="btnOpen" title="Open a run folder of crcam design or a design file">Open</button>
+      <button id="btnOptics" title="Lens prescription and sensor size">Optics</button>
+      <button id="btnPixel" title="Pixel architecture and photodiode model">Pixel</button>
+    </div><div class="caption">Project</div></div>
+  <div class="group"><div class="buttons">
+      <select id="device" title="Which pixel the views and the solver show">
+        <option value="router">Router pixel</option><option value="router_cf">Router on color filters</option>
+        <option value="cfa">Color-filter pixel</option></select>
+      <label>orders <input id="orders" type="number" min="1" max="12" step="1"></label>
+      <label>pupil grid <input id="ds" type="number" min="0.005" max="0.5" step="0.005"></label>
+      <select id="compute" title="Device of the solver"></select>
+      <button id="btnSolve" class="primary" title="Coupled-wave solution at the selected sensor point">Solve</button>
+      <label class="check"><input id="autoSolve" type="checkbox"> after each step</label>
+    </div><div class="caption">Simulation</div></div>
+  <div class="group"><div class="buttons">
+      <button id="btnRun" title="Start or resume a design run">Start</button>
+      <button id="btnStop" disabled>Stop</button>
+      <span id="runBadge" class="badge">no run</span>
+    </div><div class="caption">Optimization</div></div>
+  <div class="group"><div class="buttons" id="wavelengths"></div><div class="caption">Wavelength (nm)</div></div>
+  <div class="group"><div class="buttons">
+      <button data-view="iso">Iso</button><button data-view="top">Top</button><button data-view="front">Front</button>
+      <button data-view="side">Side</button><button data-view="fit">Fit</button>
+    </div><div class="caption">View</div></div>
+</header>
+<div id="main">
+  <aside id="left"><div class="paneltitle">Model</div><div id="tree"></div></aside>
+  <section id="views">
+    <div class="viewport" id="macro"><div class="vptitle">Lens and sensor <span class="unit">mm</span></div>
+      <div class="hint">click the sensor to pick a point</div><div class="scalebar"><div></div><span></span></div></div>
+    <div class="viewport" id="micro"><div class="vptitle"><span id="microTitle">Pixel</span> <span class="unit">um</span></div>
+      <div class="tools">
+        <label>explode <input id="explode" type="range" min="0" max="1" step="0.01" value="0"></label>
+        <label class="check"><input id="section" type="checkbox"> section</label>
+        <input id="sectionPos" type="range" min="0" max="1" step="0.005" value="0.5" disabled>
+        <label class="check"><input id="showRays" type="checkbox" checked> rays</label>
+        <label class="check"><input id="showMap" type="checkbox" checked> light</label>
+        <label class="check"><input id="repeat" type="checkbox"> 3 x 3</label>
+      </div>
+      <div class="scalebar"><div></div><span></span></div><div class="tip" id="microTip"></div></div>
+  </section>
+  <aside id="right"><div class="paneltitle">Properties</div><div id="props"></div></aside>
+</div>
+<section id="bottom">
+  <nav id="tabs">
+    <button data-tab="pupil" class="on">Pupil and plane waves</button>
+    <button data-tab="spectrum">Spectral response</button>
+    <button data-tab="plane">Photodiode plane</button>
+    <button data-tab="layers">Layers</button>
+    <button data-tab="run">Optimization</button>
+    <button data-tab="log">Log</button>
+  </nav>
+  <div class="tab on" id="tab-pupil">
+    <div class="side"><label>Color by <select id="pupilColor">
+        <option value="weight">weight</option><option value="route">photodiode that receives it</option>
+        <option value="T">counted share</option><option value="opd">wavefront error</option></select></label>
+      <div id="pupilInfo" class="info"></div></div>
+    <canvas id="pupilCanvas"></canvas>
+    <figure id="waveFig"><canvas id="waveCanvas"></canvas><figcaption id="waveCap"></figcaption></figure>
+    <canvas id="waveSpectrum"></canvas></div>
+  <div class="tab" id="tab-spectrum"><canvas id="spectrumCanvas"></canvas><canvas id="filterCanvas"></canvas></div>
+  <div class="tab" id="tab-plane"><div id="planeMaps"></div></div>
+  <div class="tab" id="tab-layers"><div id="layerThumbs"></div></div>
+  <div class="tab" id="tab-run"><canvas id="runJ"></canvas><canvas id="runGain"></canvas><canvas id="runA"></canvas>
+    <canvas id="runBeta"></canvas></div>
+  <div class="tab" id="tab-log"><pre id="log"></pre></div>
+</section>
+<footer id="status"><span id="statusText">ready</span><span id="progress"><i></i></span><span id="statusRight"></span></footer>
+
+<dialog id="dlgOpen"><form method="dialog"><h3>Open</h3>
+  <label>Run folder of crcam design, or a design file (npz with mask and a)
+    <input name="path" type="text" size="64" placeholder="D:/runs/design1"></label>
+  <label>Layer thicknesses of a design file (um)<input name="layers" type="text" placeholder="0.25x16"></label>
+  <menu><button value="cancel">Cancel</button><button value="ok" class="primary">Open</button></menu></form></dialog>
+
+<dialog id="dlgOptics"><form method="dialog"><h3>Optics</h3>
+  <label>Lens <select name="kind"><option value="">ideal pupil (settings of the design)</option>
+    <option value="triplet">example triplet, 5 mm f/4</option><option value="doublet">example doublet, 25 mm f/4</option>
+    <option value="file">prescription file</option></select></label>
+  <label>Prescription (JSON of crcam.lens)<input name="lens" type="text" size="64"></label>
+  <label>Half diagonal of the sensor (mm)<input name="half" type="number" step="0.1" min="0.1"></label>
+  <menu><button value="cancel">Cancel</button><button value="ok" class="primary">Apply</button></menu></form></dialog>
+
+<dialog id="dlgPixel"><form method="dialog"><h3>Pixel</h3>
+  <label>Photodiode model <select name="photodiode"><option value="plane">plane in SiO2 (model of the paper)</option>
+    <option value="column">silicon, ideal isolation</option><option value="volume">silicon, no isolation</option>
+    <option value="dti">silicon with trenches</option></select></label>
+  <fieldset><legend>Silicon (both pixels)</legend>
+    <label>Trench depth (um)<input name="dti_depth_um" type="number" step="0.1" min="0"></label>
+    <label>Trench width (um)<input name="dti_width_um" type="number" step="0.01" min="0.02"></label>
+    <label>Silicon depth (um)<input name="si_depth_um" type="number" step="0.1" min="0.5"></label>
+    <label class="check"><input name="arc" type="checkbox"> anti-reflection layer</label></fieldset>
+  <fieldset><legend>Router pixel</legend>
+    <label>Router to photodiodes (um)<input name="spacer_um" type="number" step="0.05" min="0"></label>
+    <label class="check"><input name="microlens" type="checkbox"> microlenses above the router</label></fieldset>
+  <fieldset><legend>Color-filter pixel, and the filters under the router</legend>
+    <label>Microlens height (um)<input name="cfa_ml_height_um" type="number" step="0.05" min="0.05"></label>
+    <label>Filter thickness (um)<input name="cfa_cf_um" type="number" step="0.05" min="0.1"></label>
+    <label>Grid between the filters (um)<input name="cfa_grid_width_um" type="number" step="0.01" min="0"></label></fieldset>
+  <menu><button value="cancel">Cancel</button><button value="ok" class="primary">Apply</button></menu></form></dialog>
+
+<dialog id="dlgRun"><form method="dialog"><h3>Design run</h3>
+  <label>Output folder<input name="out" type="text" size="64" placeholder="D:/runs/design1"></label>
+  <div class="row"><label>Layers<input name="nlayers" type="number" min="1" max="40"></label>
+    <label>Thickness (um)<input name="thick" type="number" step="0.01" min="0.02"></label>
+    <label>Grid<input name="grid" type="number" min="16" max="256" step="16"></label>
+    <label>Orders<input name="orders" type="number" min="1" max="12"></label></div>
+  <div class="row"><label>Pupil grid<input name="ds" type="number" step="0.01" min="0.02"></label>
+    <label>Steps<input name="steps" type="number" min="1"></label>
+    <label>Field points<input name="pool" type="number" min="2"></label>
+    <label>Start density<input name="init" type="number" step="0.05" min="0" max="1"></label></div>
+  <div class="row"><label>Device <select name="design"><option value="router">router pixel</option>
+      <option value="router_cf">router on color filters</option></select></label>
+    <label>Photodiode <select name="photodiode"><option>plane</option><option>column</option>
+      <option>volume</option></select></label>
+    <label>CFA reference <select name="cfa_model"><option value="ideal">ideal (paper)</option>
+      <option value="stack">solved stack</option></select></label></div>
+  <div class="row">
+    <label>Compute<input name="device" type="text" size="6"></label>
+    <label>Threads<input name="threads" type="number" min="1" max="16"></label></div>
+  <label class="check"><input name="synthetic" type="checkbox"> synthetic scenes and filter curves (no data files)</label>
+  <label>Design crops (npz)<input name="design_crops" type="text" size="64"></label>
+  <label>Filters of the CFA (csv)<input name="filters" type="text" size="64"></label>
+  <label>Sensor noise (fields of SensorNoise, JSON)<input name="noise" type="text" size="64"
+      placeholder='{"full_well": 6000, "prnu": 0.01}'></label>
+  <p class="note">An existing run in the folder is resumed. The lens of the project is used.</p>
+  <menu><button type="button" id="demoPreset" title="Four layers, 32 x 32 grid, synthetic scenes: a few seconds per step
+on one CPU thread">Small demo</button><button value="cancel">Cancel</button>
+    <button value="ok" class="primary">Start</button></menu></form></dialog>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

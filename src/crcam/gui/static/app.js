@@ -1,0 +1,607 @@
+// State of the page and its wiring: requests to the server, the two 3D views, the plots, the model tree and the dialogs.
+import * as THREE from 'three';
+import { Viewport } from './viewport.js';
+import { MacroView } from './macro.js';
+import { MicroView, MATERIAL, bytes } from './micro.js';
+import * as PL from './plots.js';
+
+const $ = (id) => document.getElementById(id);
+const SITE_COLOR = ['#c8463e', '#3f9e58', '#8bbf4a', '#3c62c8'];           // R, G2, G1, B
+const DEVICE = { router: 'Router pixel', router_cf: 'Router on color filters', cfa: 'Color-filter pixel' };
+const DASH = { router: [5, 3], router_cf: [8, 2, 2, 2], cfa: [2, 2] };      // of a device that is not the one shown
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const floats = (b64) => new Float32Array(bytes(b64).buffer);
+const rad = Math.PI / 180;
+
+const S = {
+  state: null, geo: null, sel: { x: 0, y: 0 }, j: 4, wave: -1, layer: -1, device: 'router', field: null, stack: null,
+  sols: {}, patterns: null, rows: [], runDir: null, running: false, version: -1, solving: false, hidden: {},
+};
+
+async function api(name, params, post = false) {
+  const r = post ? await fetch('/api/' + name, { method: 'POST', body: JSON.stringify(params || {}) })
+    : await fetch('/api/' + name + (params ? '?' + new URLSearchParams(params) : ''));
+  const j = await r.json();
+  if (!r.ok) throw new Error(j.error || r.statusText);
+  return j;
+}
+
+function status(text) { $('statusText').textContent = text; }
+function fail(e) { status('error: ' + e.message); console.error(e); }
+function progress(p) {
+  $('progress').style.display = p === null ? 'none' : 'inline-block';
+  $('progress').firstElementChild.style.width = `${100 * (p || 0)}%`;
+}
+
+const wl = () => S.state.wavelengths[S.j];
+const rgb = () => PL.wlColor(wl());
+const color3 = () => new THREE.Color(...rgb());
+
+const macroVp = new Viewport($('macro'), { up: [0, 0, 1], axes: ['z', 'x', 'y'], unit: 'mm',
+  views: { iso: [-0.55, -0.7, 0.45], top: [0, -0.002, 1], front: [0, -1, 0], side: [-1, 0, 0] } });
+const microVp = new Viewport($('micro'), { up: [0, 0, 1], axes: ['x', 'y', 'z'], unit: 'um',
+  views: { iso: [0.75, -1, 0.7], top: [0, -0.002, 1], front: [0, -1, 0], side: [1, 0, 0] } });
+const macro = new MacroView(macroVp, (x, y) => select(x, y));
+const micro = new MicroView(microVp, (k) => selectLayer(k));
+
+// Sensor point (mm) of a field point (chief-ray angle, azimuth) of the design.
+function sensorXY([cra, az]) {
+  const h = S.state.half, c = S.state.config.cra_corner;
+  const r = S.state.lens ? h * Math.tan(cra * rad) / Math.tan(c * rad) : h * cra / c;
+  return [r * Math.cos(az * rad), r * Math.sin(az * rad)];
+}
+
+// The solution of the present device at the selected point, or null.
+function solution(device = S.device) {
+  const s = S.sols[device];
+  return s && s.x === S.sel.x && s.y === S.sel.y ? s : null;
+}
+
+// The pupil that the views show: that of the solution if there is one (its grid may differ), else that of the field.
+function pupilField() {
+  const s = solution();
+  return s ? { ...S.field, sx: s.sx, sy: s.sy, weights: s.weights, n: s.n, ds: s.ds } : S.field;
+}
+
+async function reload(fit = true) {
+  S.state = await api('state');
+  S.geo = await api('lens');
+  S.version = S.state.version;
+  S.sols = {};
+  const c = S.state.config;
+  $('orders').value = Math.min(c.orders, 6);
+  $('ds').value = S.state.ds;
+  $('compute').innerHTML = S.state.devices.map((d) => `<option>${d}</option>`).join('');
+  const box = macro.setGeometry(S.geo, S.state.pool.map(sensorXY));
+  if (fit) macroVp.fit(box, macroVp.views.iso);
+  for (const [name, on] of Object.entries(S.hidden)) macro.setVisible(name, !on);
+  const w = $('wavelengths');
+  w.innerHTML = '';
+  S.state.wavelengths.forEach((nm, j) => {
+    const b = document.createElement('button');
+    b.textContent = nm;
+    b.style.borderBottomColor = PL.css(PL.wlColor(nm));
+    b.className = j === S.j ? 'on' : '';
+    b.onclick = () => setWavelength(j);
+    w.appendChild(b);
+  });
+  const lim = S.state.half;
+  if (Math.hypot(S.sel.x, S.sel.y) > lim) S.sel = { x: 0, y: 0 };
+  await select(S.sel.x, S.sel.y, fit);
+  await loadPatterns();
+}
+
+async function select(x, y, fit = false) {
+  try {
+    const q = { x, y };
+    const [field, rays, stack] = await Promise.all([api('field', q), api('rays', { ...q, wl: wl() }),
+      api('stack', { ...q, device: S.device })]);
+    Object.assign(S, { sel: { x, y }, field, stack, wave: -1 });
+    macro.setSelection(x, y, `${x.toFixed(2)}, ${y.toFixed(2)} mm, chief ray ${field.cra.toFixed(1)} deg`);
+    macro.setRays(rays, color3());
+    const box = micro.setStack(stack);
+    if (fit) microVp.fit(box, microVp.views.iso);
+    $('microTitle').textContent = `${DEVICE[S.device]} at ${x.toFixed(2)}, ${y.toFixed(2)} mm`;
+    showLight();
+    draw();
+  } catch (e) { fail(e); }
+}
+
+async function refreshStack() {
+  S.stack = await api('stack', { ...S.sel, device: S.device });
+  micro.setStack(S.stack);
+  micro.setField(pupilField(), color3(), S.wave);
+}
+
+async function loadPatterns() {
+  const p = await api('patterns');
+  S.patterns = { ...p, data: bytes(p.data) };
+  drawLayers();
+  props();
+}
+
+async function setWavelength(j) {
+  S.j = j;
+  [...$('wavelengths').children].forEach((b, k) => b.classList.toggle('on', k === j));
+  try {
+    macro.setRays(await api('rays', { ...S.sel, wl: wl() }), color3());
+  } catch (e) { fail(e); }
+  await showLight();
+  draw();
+}
+
+// The light on the photodiode plane of the 3D view and the rays: uniform light, or the selected plane wave.
+async function showLight() {
+  const s = solution();
+  micro.setField(pupilField(), color3(), S.wave);
+  if (!s) { micro.setMap(null); return; }
+  let m = s.maps[S.j];
+  if (S.wave >= 0) {
+    const r = await api('map', { id: s.id, j: S.j, n: S.wave });
+    m = { data: floats(r.data), max: r.max };
+    S.waveMap = m;
+  }
+  micro.setMap(m.data, m.max, rgb());
+}
+
+async function selectWave(n) {
+  S.wave = n;
+  await showLight();
+  drawPupil();
+}
+
+function selectLayer(k) {
+  S.layer = S.layer === k ? -1 : k;
+  micro.select(S.layer);
+  tree();
+  props();
+  drawLayers();
+}
+
+async function solve() {
+  if (S.solving) {                                   // the button reads Cancel while a solution runs
+    if (S.jobId) await api('cancel', { id: S.jobId }, true);
+    return;
+  }
+  S.solving = true;
+  $('btnSolve').textContent = 'Cancel';
+  const device = S.device, { x, y } = S.sel;
+  status(`solving: ${DEVICE[device].toLowerCase()} at ${x.toFixed(2)}, ${y.toFixed(2)} mm`);
+  progress(0);
+  try {
+    const { id } = await api('solve', { x, y, orders: +$('orders').value, ds: +$('ds').value, device,
+      compute: $('compute').value }, true);
+    S.jobId = id;
+    let res = null;
+    const t0 = performance.now();
+    while (!res) {
+      const j = await api('job', { id });
+      progress(j.progress);
+      if (j.done) {
+        if (j.error) throw new Error(j.error);
+        res = j.result;
+      } else await sleep(250);
+    }
+    const maps = await Promise.all(S.state.wavelengths.map((_, j) => api('map', { id, j, n: -1 })));
+    S.sols[device] = { ...res, id, maps: maps.map((m) => ({ data: floats(m.data), max: m.max })) };
+    S.wave = -1;
+    status(`solved: ${res.n} plane waves x ${S.state.wavelengths.length} wavelengths, ${2 * res.orders + 1} x `
+      + `${2 * res.orders + 1} orders, ${((performance.now() - t0) / 1000).toFixed(1)} s`);
+    await showLight();
+    draw();
+  } catch (e) { fail(e); } finally {
+    S.solving = false;
+    S.jobId = null;
+    $('btnSolve').textContent = 'Solve';
+    progress(null);
+  }
+}
+
+// ---- plots
+
+function draw() {
+  drawPupil();
+  drawSpectrum();
+  drawPlane();
+  tree();
+  props();
+}
+
+function ramp(v, stops) {
+  const t = Math.min(1, Math.max(0, v)) * (stops.length - 1), k = Math.min(stops.length - 2, Math.floor(t)), f = t - k;
+  return stops[k].map((a, c) => a + f * (stops[k + 1][c] - a));
+}
+
+function drawPupil() {
+  if (!S.field) return;
+  const f = pupilField(), s = solution();
+  let mode = $('pupilColor').value, note = '';
+  const opd = S.field.opd_waves && f.n === S.field.n ? S.field.opd_waves[S.j] : null;
+  if ((mode === 'route' || mode === 'T') && !s) { mode = 'weight'; note = 'Solve to color by the response'; }
+  if (mode === 'opd' && !opd) { mode = 'weight'; note = 'no wavefront error (ideal pupil)'; }
+  let colors;
+  if (mode === 'weight') {
+    const m = Math.max(...f.weights);
+    colors = f.weights.map((w) => PL.css(ramp(w / m, [[0.86, 0.91, 0.96], [0.12, 0.36, 0.66]])));
+  } else if (mode === 'opd') {
+    const m = Math.max(1e-9, ...opd.map(Math.abs));
+    colors = opd.map((v) => PL.css(ramp(0.5 + 0.5 * v / m, [[0.13, 0.36, 0.72], [0.97, 0.97, 0.97], [0.75, 0.16, 0.14]])));
+    note = `wavefront error, +-${m.toFixed(3)} waves at ${wl()} nm`;
+  } else {
+    const sh = s.shares[S.j], tot = sh.map((v) => v[0] + v[1] + v[2] + v[3]), m = Math.max(...tot);
+    colors = sh.map((v, n) => {
+      if (mode === 'T') return PL.css(ramp(tot[n] / m, [[0.27, 0.0, 0.33], [0.13, 0.57, 0.55], [0.99, 0.91, 0.14]]));
+      const c = [v[0], v[1] + v[2], v[3]], cm = Math.max(...c, 1e-12), b = Math.sqrt(tot[n] / m);
+      return PL.css(c.map((q) => (0.15 + 0.85 * q / cm) * b));
+    });
+    note = mode === 'T' ? `counted share at ${wl()} nm, up to ${m.toFixed(2)}`
+      : `red, green, blue: the share on R, G2 + G1, B at ${wl()} nm`;
+  }
+  S.pupilHit = PL.pupil($('pupilCanvas'), f, colors, S.wave, '');
+  let info = `${f.n} plane waves on a grid of ${f.ds} in direction sine\nchief ray ${S.field.cra.toFixed(2)} deg, azimuth `
+    + `${S.field.az.toFixed(1)} deg\nrelative illumination ${S.field.illumination.toFixed(3)}\n${note}`;
+  if (S.field.opd_rms) info += `\nwavefront error ${S.field.opd_rms[S.j].toFixed(3)} waves rms at ${wl()} nm`;
+  if (S.wave >= 0 && S.wave < f.n) {
+    const sx = f.sx[S.wave], sy = f.sy[S.wave];
+    info += `\n\nplane wave ${S.wave + 1}: ${(Math.asin(Math.hypot(sx, sy)) / rad).toFixed(1)} deg from the normal, azimuth `
+      + `${((Math.atan2(sy, sx) / rad + 360) % 360).toFixed(0)} deg`;
+  } else info += '\n\nclick a plane wave to see its light alone';
+  $('pupilInfo').textContent = info;
+  // response of the selected plane wave, or of the whole pupil, against the wavelength
+  const x = S.state.wavelengths;
+  if (s) {
+    const pick = (b) => x.map((_, j) => (S.wave >= 0 ? s.shares[j][S.wave][b] : s.H0[b][j] / s.illumination));
+    PL.lines($('waveSpectrum'), S.state.sites.map((name, b) => ({ x, y: pick(b), color: SITE_COLOR[b], label: name,
+      marker: true })), { xlabel: 'wavelength (nm)', ylabel: 'share on the site', ymin: 0,
+      title: S.wave >= 0 ? `plane wave ${S.wave + 1}` : 'whole pupil (uniform light)' });
+    const m = S.wave >= 0 && S.waveMap ? S.waveMap : s.maps[S.j];
+    PL.heat($('waveCanvas'), m.data, m.max, rgb(), 190);
+    $('waveCap').textContent = `${wl()} nm, ${S.wave >= 0 ? 'this plane wave' : 'uniform light'}`;
+  } else PL.lines($('waveSpectrum'), [], { empty: 'Solve to see the response of the plane waves' });
+  $('waveFig').style.visibility = s ? 'visible' : 'hidden';
+}
+
+function drawSpectrum() {
+  const x = S.state.wavelengths, series = [];
+  const add = (s, dash) => {                 // the four sites and their sum; the sites are named once, by the device shown
+    const e = (b, j) => s.H0[b][j] * s.qe[j] / s.illumination;
+    S.state.sites.forEach((name, b) => series.push({ x, y: x.map((_, j) => e(b, j)), color: SITE_COLOR[b], dash,
+      label: dash ? '' : name, marker: !dash }));
+    series.push({ x, y: x.map((_, j) => e(0, j) + e(1, j) + e(2, j) + e(3, j)), color: '#1f2933', dash,
+      label: dash ? '' : 'sum', width: dash ? 1.2 : 2.2 });
+  };
+  const s = solution(), others = Object.keys(DEVICE).filter((d) => d !== S.device && solution(d));
+  if (s) add(s, null);
+  for (const d of others) {
+    add(solution(d), DASH[d]);
+    series.push({ x: [], y: [], color: '#6b7682', dash: DASH[d], label: DEVICE[d].toLowerCase() });
+  }
+  PL.lines($('spectrumCanvas'), series, { xlabel: 'wavelength (nm)', ylabel: 'electrons per photon on the unit cell', ymin: 0,
+    title: s ? `photodiode response at ${S.sel.x.toFixed(2)}, ${S.sel.y.toFixed(2)} mm (${s.photodiode} model)` : '',
+    empty: 'Solve to see the spectral response of the four photodiodes' });
+  PL.lines($('filterCanvas'), ['R', 'G', 'B'].map((name, c) => ({ x, y: S.state.filters[c], label: name, marker: true,
+    color: [SITE_COLOR[0], SITE_COLOR[1], SITE_COLOR[3]][c] })), { xlabel: 'wavelength (nm)', ylabel: 'transmission',
+    ymin: 0, ymax: 1, title: 'filters of the color-filter pixel' });
+}
+
+function drawPlane() {
+  const box = $('planeMaps'), s = solution();
+  box.innerHTML = '';
+  if (!s) {
+    box.textContent = 'Solve to see the light on the photodiode plane at the nine wavelengths.';
+    return;
+  }
+  S.state.wavelengths.forEach((nm, j) => {
+    const fig = document.createElement('figure'), c = document.createElement('canvas'), cap = document.createElement('figcaption');
+    PL.heat(c, s.maps[j].data, s.maps[j].max, PL.wlColor(nm));
+    const p = [0, 1, 2, 3].map((b) => 100 * s.H0[b][j] / s.illumination);
+    cap.textContent = `${nm} nm\nR ${p[0].toFixed(0)}  G ${(p[1] + p[2]).toFixed(0)}  B ${p[3].toFixed(0)} %`;
+    fig.className = j === S.j ? 'on' : '';
+    fig.onclick = () => setWavelength(j);
+    fig.append(c, cap);
+    box.appendChild(fig);
+  });
+}
+
+// Index into the layers of the stack of router layer number `index` (1 is the top), or -1.
+const stackIndex = (index) => (S.stack ? S.stack.layers.findIndex((l) => l.kind === 'router' && l.index === index) : -1);
+
+function drawLayers() {
+  const box = $('layerThumbs'), p = S.patterns;
+  box.innerHTML = '';
+  if (!p) return;
+  const n2 = p.grid * p.grid;
+  for (let l = 0; l < p.layers; l++) {
+    const fig = document.createElement('figure'), c = document.createElement('canvas'), cap = document.createElement('figcaption');
+    PL.thumb(c, p.data.subarray(l * n2, (l + 1) * n2), p.grid);
+    cap.textContent = `layer ${l + 1}\na ${p.a[l].toFixed(2)} um, SiN ${(100 * p.fill[l]).toFixed(0)} %`;
+    const k = stackIndex(l + 1);
+    fig.className = k >= 0 && k === S.layer ? 'on' : '';
+    fig.onclick = () => { if (k >= 0) selectLayer(k); };
+    fig.append(c, cap);
+    box.appendChild(fig);
+  }
+}
+
+function drawRun() {
+  const rows = S.rows.filter((r) => !r.skipped), x = rows.map((r) => r.step);
+  const empty = S.runDir ? 'no step yet' : 'Open a run folder or start a design run';
+  const scored = rows.filter((r) => r.score !== undefined);
+  PL.lines($('runJ'), [{ x, y: rows.map((r) => r.J), color: '#1f6fb2', label: 'J of the step (two field points)' },
+    { x: scored.map((r) => r.step), y: scored.map((r) => r.score), color: '#c8463e', label: 'J of the thresholded design',
+      marker: true, width: 0.01 }], { xlabel: 'step', ylabel: 'objective J (dB)', empty, zero: 0 });
+  const ex = S.state.config.exposures;
+  PL.lines($('runGain'), ex.map((phi, k) => ({ x, y: rows.map((r) => (r.gain_db ? r.gain_db[k] : null)),
+    color: PL.css(ramp(k / Math.max(1, ex.length - 1), [[0.12, 0.2, 0.5], [0.2, 0.62, 0.55], [0.93, 0.7, 0.15]])),
+    label: String(phi) })), { xlabel: 'step', ylabel: 'gain over the CFA (dB)', empty, zero: 0,
+    title: 'by exposure (photons per unit cell)' });
+  const L = S.state.layers;
+  PL.lines($('runA'), [...Array(L)].map((_, l) => ({ x, y: rows.map((r) => (r.a ? r.a[l] : null)),
+    color: PL.css(ramp(l / Math.max(1, L - 1), [[0.1, 0.25, 0.55], [0.55, 0.75, 0.9]])) })),
+  { xlabel: 'step', ylabel: 'shift coefficient a (um)', empty, title: 'layers, top (dark) to bottom' });
+  PL.lines($('runBeta'), [{ x, y: rows.map((r) => r.beta), color: '#6a3d9a', label: 'beta' },
+    { x, y: rows.map((r) => r.s), color: '#8a8f96', label: 'seconds per step' }], { xlabel: 'step', empty, ymin: 0 });
+}
+
+// ---- model tree and properties
+
+function node(parent, text, { head = false, sw = null, check = null, dim = '', sel = false, click = null } = {}) {
+  const el = document.createElement('div');
+  el.className = 'node' + (head ? ' head' : '') + (sel ? ' sel' : '');
+  el.style.paddingLeft = head ? '8px' : '20px';
+  if (check) {
+    const c = document.createElement('input');
+    c.type = 'checkbox';
+    c.checked = check.on;
+    c.onclick = (e) => { e.stopPropagation(); check.set(c.checked); };
+    el.appendChild(c);
+  }
+  if (sw !== null) {
+    const s = document.createElement('span');
+    s.className = 'sw';
+    s.style.background = sw;
+    el.appendChild(s);
+  }
+  el.appendChild(document.createTextNode(text));
+  if (dim) {
+    const d = document.createElement('span');
+    d.className = 'dim';
+    d.textContent = dim;
+    el.appendChild(d);
+  }
+  if (click) el.onclick = click;
+  parent.appendChild(el);
+}
+
+function tree() {
+  const t = $('tree');
+  t.innerHTML = '';
+  if (!S.geo) return;
+  const part = (name, text, dim = '') => node(t, text, { dim, check: { on: !S.hidden[name], set: (on) => {
+    S.hidden[name] = !on;
+    macro.setVisible(name, on);
+  } } });
+  node(t, 'Optics', { head: true });
+  part('lens', S.geo.name, S.geo.ideal ? '' : `f/${S.geo.fno.toFixed(1)}`);
+  S.geo.elements.forEach((el, i) => part(`element ${i + 1}`, `element ${i + 1}`, `${el.glass}, n ${el.index.toFixed(3)}`));
+  part('stop', 'aperture stop', `r ${S.geo.stop.radius.toFixed(3)} mm`);
+  part('sensor', 'sensor', `${S.geo.sensor.width.toFixed(2)} x ${S.geo.sensor.height.toFixed(2)} mm`);
+  part('field points', 'field points of the design', `${S.state.pool.length}`);
+  part('rays', 'rays to the selected point');
+  part('axis', 'optical axis');
+  if (!S.stack) return;
+  node(t, DEVICE[S.device], { head: true });
+  const names = S.stack.materials.map((m) => m.name);
+  const layers = S.stack.layers;
+  for (let k = 0; k < layers.length; k++) {
+    const l = layers[k], ks = [k];
+    while (l.kind === 'microlens' && k + 1 < layers.length && layers[k + 1].kind === 'microlens') ks.push(++k);   // one node
+    const mat = l.label !== undefined ? names[l.label] : { router: 'SiN', microlens: 'polymer', filters: 'dye G',
+      trenches: 'trench' }[l.kind];
+    const style = MATERIAL[mat] || {};
+    const sw = style.color !== undefined ? '#' + style.color.toString(16).padStart(6, '0') : '#fff';
+    const thick = ks.reduce((s, q) => s + layers[q].thickness, 0);
+    node(t, ks.length > 1 ? `microlens, ${ks.length} steps` : micro.layerName(ks[0]), { sw, sel: ks.includes(S.layer),
+      dim: `${(1000 * thick).toFixed(0)} nm`, click: () => selectLayer(ks[0]),
+      check: { on: !micro.hidden.has(ks[0]), set: (on) => ks.forEach((q) => micro.setHidden(q, !on)) } });
+  }
+  node(t, S.stack.silicon ? `silicon, ${S.stack.si_depth} um` : 'photodiode plane (SiO2 below)',
+    { sw: S.stack.silicon ? '#858c95' : '#aeb8c2' });
+}
+
+function props() {
+  const p = $('props');
+  if (!S.state || !S.field) return;
+  const rowsOf = (title, rows) => `<h4>${title}</h4><table>`
+    + rows.filter(Boolean).map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('') + '</table>';
+  const f = S.field, c = S.state.config, st = S.stack, s = solution();
+  let html = S.state.notes.map((n) => `<div class="note">${n}</div>`).join('');
+  html += rowsOf('Sensor point', [['position', `${S.sel.x.toFixed(3)}, ${S.sel.y.toFixed(3)} mm`],
+    ['image height', `${Math.hypot(S.sel.x, S.sel.y).toFixed(3)} mm`], ['chief-ray angle', `${f.cra.toFixed(2)} deg`],
+    ['azimuth', `${f.az.toFixed(1)} deg`], ['relative illumination', f.illumination.toFixed(3)],
+    ['plane waves', `${f.n} (grid ${f.ds})`],
+    f.opd_rms ? ['wavefront error', `${f.opd_rms[S.j].toFixed(3)} waves rms at ${wl()} nm`] : null]);
+  html += rowsOf('Optics', [['lens', S.geo.name],
+    S.geo.ideal ? ['numerical aperture', c.na] : ['focal length', `${S.geo.efl.toFixed(3)} mm`],
+    S.geo.ideal ? null : ['f-number', S.geo.fno.toFixed(2)], ['stop radius', `${S.geo.stop.radius.toFixed(3)} mm`],
+    ['sensor half diagonal', `${S.state.half} mm`], ['chief ray at the corner', `${c.cra_corner} deg (nominal)`]]);
+  if (st) {
+    html += rowsOf('Pixel', [['shown', DEVICE[S.device].toLowerCase()],
+      ['photodiode model', st.photodiode], ['unit cell', `${st.period} um (2 x 2 pixels)`],
+      ['height above the photodiodes', `${st.height.toFixed(3)} um`], ['lens focus', `${st.focus.toFixed(2)} um above them`],
+      ['pattern grid', `${st.grid} x ${st.grid}`], ['materials', st.materials.map((m) => `${m.name} ${m.n.toFixed(2)}`
+        + (m.k > 1e-4 ? ` + ${m.k.toFixed(3)}i` : '')).join('<br>')]]);
+    if (S.layer >= 0 && st.layers[S.layer]) {
+      const l = st.layers[S.layer];
+      html += rowsOf(`Layer: ${micro.layerName(S.layer)}`, [['thickness', `${(1000 * l.thickness).toFixed(0)} nm`],
+        ['top', `${l.top.toFixed(3)} um`], l.a !== undefined ? ['shift coefficient a', `${l.a.toFixed(3)} um`] : null,
+        l.shift ? ['shift here', `${(1000 * l.shift[0]).toFixed(0)}, ${(1000 * l.shift[1]).toFixed(0)} nm`] : null,
+        l.fill !== undefined && l.kind === 'router' ? ['SiN share', `${(100 * l.fill).toFixed(1)} %`] : null]);
+    }
+  }
+  if (s) {
+    const p4 = [0, 1, 2, 3].map((b) => s.H0[b][S.j] / s.illumination);
+    html += rowsOf(`Solution at ${wl()} nm`, [['model', s.photodiode], ['orders', `${2 * s.orders + 1} x ${2 * s.orders + 1}`],
+      ['plane waves', `${s.n} (grid ${s.ds})`], ...S.state.sites.map((n, b) => [`share on ${n}`, p4[b].toFixed(3)]),
+      ['counted in total', p4.reduce((a, b) => a + b, 0).toFixed(3)], ['electrons per counted photon', s.qe[S.j].toFixed(3)],
+      s.step !== null ? ['design step', s.step] : null]);
+  }
+  const last = S.rows.filter((r) => !r.skipped).pop();
+  if (S.runDir) {
+    html += rowsOf('Design run', [['folder', S.runDir], ['state', S.running ? 'running' : 'not running'],
+      ['step', last ? `${last.step + 1} of ${c.steps}` : 'none yet'], last ? ['J', last.J.toFixed(3) + ' dB'] : null,
+      last ? ['beta', last.beta.toFixed(0)] : null, last && last.s ? ['seconds per step', last.s] : null,
+      ['layers', `${S.state.layers} x ${c.layers_um[0]} um`], ['orders, pupil grid', `${c.orders}, ${c.ds}`]]);
+  }
+  p.innerHTML = html;
+}
+
+// ---- design run
+
+async function poll() {
+  try {
+    const r = await api('run', { since: S.rows.length });
+    if (r.dir !== S.runDir || r.n < S.rows.length) {
+      S.runDir = r.dir;
+      S.rows = [];
+      return;
+    }
+    const grew = r.rows.length > 0, was = S.running;
+    S.rows.push(...r.rows);
+    S.running = r.running;
+    const badge = $('runBadge');
+    const last = S.rows.filter((q) => !q.skipped).pop();
+    badge.textContent = r.running ? `running, step ${last ? last.step + 1 : 0} of ${r.steps}`
+      : r.dir ? (r.exit ? `stopped (exit ${r.exit})` : `step ${last ? last.step + 1 : 0} of ${r.steps}`) : 'no run';
+    badge.className = 'badge' + (r.running ? ' running' : r.exit ? ' failed' : '');
+    $('btnStop').disabled = !r.running;
+    $('btnRun').disabled = r.running;
+    $('log').textContent = r.log;
+    if (grew || was !== r.running) {
+      drawRun();
+      props();
+      if (last && last.fields) macro.setActive(last.fields.map(sensorXY));
+    }
+    if (r.version !== S.version) {
+      S.version = r.version;
+      await loadPatterns();
+      await refreshStack();
+      tree();
+      if ($('autoSolve').checked && !S.solving && S.running) solve();
+    }
+  } catch (e) { /* the server may be busy; the next poll tries again */ }
+}
+
+// ---- dialogs
+
+function dialog(id, fill, done) {
+  const d = $(id), f = d.querySelector('form');
+  fill(f.elements);
+  d.returnValue = '';
+  d.onclose = async () => {
+    if (d.returnValue !== 'ok') return;
+    try { await done(f.elements); } catch (e) { fail(e); }
+  };
+  d.showModal();
+}
+
+$('btnOpen').onclick = () => dialog('dlgOpen', (e) => { e.path.value = S.runDir || ''; }, async (e) => {
+  await api('open', { path: e.path.value.trim(), layers: e.layers.value.trim() }, true);
+  S.rows = [];
+  await reload();
+  status(`opened ${e.path.value}`);
+});
+
+$('btnOptics').onclick = () => dialog('dlgOptics', (e) => { e.half.value = S.state.half; }, async (e) => {
+  const lens = e.kind.value === 'file' ? e.lens.value.trim() : e.kind.value;
+  await api('optics', { lens, half: e.kind.value === 'file' || !lens ? e.half.value : '' }, true);
+  await reload();
+});
+
+$('btnPixel').onclick = () => dialog('dlgPixel', (e) => {
+  const p = S.state.pixel, c = S.state.cfa_pixel;
+  e.photodiode.value = S.state.photodiode;
+  for (const k of ['dti_depth_um', 'dti_width_um', 'si_depth_um', 'spacer_um']) e[k].value = p[k];
+  e.arc.checked = !!p.arc;
+  e.microlens.checked = p.microlens;
+  e.cfa_ml_height_um.value = c.ml_height_um;
+  e.cfa_cf_um.value = c.cf_um;
+  e.cfa_grid_width_um.value = c.grid_width_um;
+}, async (e) => {
+  const both = { dti_depth_um: +e.dti_depth_um.value, dti_width_um: +e.dti_width_um.value, si_depth_um: +e.si_depth_um.value,
+    arc: e.arc.checked ? [2.1, 0.065] : null };
+  await api('pixel', { fields: { ...both, spacer_um: +e.spacer_um.value, microlens: e.microlens.checked },
+    photodiode: e.photodiode.value }, true);
+  await api('pixel', { cfa: true, fields: { ...both, ml_height_um: +e.cfa_ml_height_um.value, cf_um: +e.cfa_cf_um.value,
+    grid_width_um: +e.cfa_grid_width_um.value } }, true);
+  await reload(false);
+});
+
+$('btnRun').onclick = () => dialog('dlgRun', (e) => {
+  const c = S.state.config;
+  e.out.value = S.runDir || '';
+  e.nlayers.value = c.layers_um.length;
+  e.thick.value = c.layers_um[0];
+  for (const k of ['grid', 'orders', 'ds', 'steps', 'pool', 'design_crops', 'filters']) e[k].value = c[k];
+  e.photodiode.value = c.photodiode === 'dti' ? 'column' : c.photodiode;
+  e.cfa_model.value = c.cfa_model;
+  e.design.value = S.device === 'router_cf' || S.state.pixel.filters ? 'router_cf' : 'router';
+  e.init.value = 0.5;
+  e.device.value = 'cpu';
+  e.threads.value = 1;
+  e.noise.value = Object.keys(c.noise).length ? JSON.stringify(c.noise) : '';
+  e.synthetic.checked = !c.design_crops;
+}, async (e) => {
+  const config = { ...S.state.config, layers_um: Array(+e.nlayers.value).fill(+e.thick.value), grid: +e.grid.value,
+    orders: +e.orders.value, ds: +e.ds.value, steps: +e.steps.value, pool: +e.pool.value, photodiode: e.photodiode.value,
+    cfa_model: e.cfa_model.value, pixel: {}, design_crops: e.design_crops.value.trim(), filters: e.filters.value.trim(),
+    noise: e.noise.value.trim() ? JSON.parse(e.noise.value) : {} };
+  await api('start', { out: e.out.value.trim(), config, init: +e.init.value, device: e.device.value.trim() || 'cpu',
+    threads: +e.threads.value, synthetic: e.synthetic.checked, on_filters: e.design.value === 'router_cf' }, true);
+  S.rows = [];
+  await reload();
+  document.querySelector('#tabs [data-tab=run]').click();
+  status('design run started');
+});
+
+$('demoPreset').onclick = () => {
+  const e = $('dlgRun').querySelector('form').elements;
+  Object.entries({ nlayers: 4, thick: 0.25, grid: 32, orders: 3, ds: 0.15, steps: 60, pool: 6 }).forEach(([k, v]) => { e[k].value = v; });
+  e.synthetic.checked = true;
+};
+
+$('btnStop').onclick = async () => {
+  try { await api('stop', {}, true); status('design run stopped'); } catch (e) { fail(e); }
+};
+$('btnSolve').onclick = solve;
+$('device').onchange = async () => {
+  S.device = $('device').value;
+  S.layer = -1;
+  micro.select(-1);
+  micro.hidden.clear();
+  await select(S.sel.x, S.sel.y, true);
+};
+$('pupilColor').onchange = drawPupil;
+$('pupilCanvas').onclick = (e) => { if (S.pupilHit) selectWave(S.pupilHit(e)); };
+document.querySelectorAll('[data-view]').forEach((b) => {
+  b.onclick = () => { macroVp.view(b.dataset.view); microVp.view(b.dataset.view); };
+});
+document.querySelectorAll('#tabs button').forEach((b) => {
+  b.onclick = () => {
+    document.querySelectorAll('#tabs button').forEach((q) => q.classList.toggle('on', q === b));
+    document.querySelectorAll('.tab').forEach((q) => q.classList.toggle('on', q.id === 'tab-' + b.dataset.tab));
+    if (b.dataset.tab === 'run') drawRun(); else draw();
+  };
+});
+$('explode').oninput = () => micro.setOptions({ explode: +$('explode').value });
+$('section').onchange = () => {
+  $('sectionPos').disabled = !$('section').checked;
+  micro.setOptions({ section: $('section').checked });
+};
+$('sectionPos').oninput = () => micro.setOptions({ sectionPos: +$('sectionPos').value });
+$('showRays').onchange = () => micro.setOptions({ rays: $('showRays').checked });
+$('showMap').onchange = () => micro.setOptions({ map: $('showMap').checked });
+$('repeat').onchange = () => micro.setOptions({ repeat: $('repeat').checked });
+window.addEventListener('resize', () => { if (S.state) { draw(); drawRun(); } });
+
+reload().then(() => { drawRun(); status('ready'); setInterval(poll, 1500); poll(); }).catch(fail);

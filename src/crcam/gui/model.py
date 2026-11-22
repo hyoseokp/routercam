@@ -1,0 +1,527 @@
+"""Data behind the views of the graphical interface.
+
+A Project is what the interface has open: the settings of a design (design.DesignConfig), the design itself (the densities
+and shift coefficients of a run folder, which may still be running, or a binary pattern), the pixel around the router, the
+optics and the size of the sensor.  Its methods return numbers, lists and base64 arrays that the server sends as JSON:
+
+  lens_geometry   outlines of the lens elements, the stop and the sensor
+  rays            ray paths from the scene to a point of the sensor
+  field           the pupil seen from that point: plane waves, weights, wavefront error, chief ray, layer shifts
+  stack           the pixel at that point as layers of material maps, for one of three devices: the router pixel, the
+                  color-filter pixel, or the router on color filters
+  solve           coupled-wave solution at that point: the spectral response of the photodiodes, the share of every plane
+                  wave on every photodiode and its intensity map in the photodiode plane
+  run_state       history of the design run and whether it is running
+
+A point of the sensor is (x, y) in mm from the optical axis, on a 4:3 sensor of half diagonal half_mm.  With the ideal
+pupil its chief-ray angle is cra_corner times its distance from the axis over the half diagonal (as pupil.design_pool); with
+a lens it is at that image height (pupil.LensOptics).  Heights of a stack are in um above the photodiode plane.
+"""
+from __future__ import annotations
+
+import base64
+import dataclasses
+import json
+import math
+import os
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+import numpy as np
+import torch
+
+from .. import filters as FL
+from .. import pattern as PT
+from .. import scenes, stacks
+from ..constants import load as load_constants
+from ..design import DesignConfig, filtered
+from ..evaluate import sensor_model, sensor_problem, solve_sensor
+from ..lens import Lens, example_doublet, example_triplet
+from ..pupil import IdealOptics, LensOptics, design_pool, shift_tangent
+from ..solver import WAVELENGTHS_NM
+from ..transfer import SITES
+
+ASPECT = (0.8, 0.6)            # half width and half height of a 4:3 sensor over its half diagonal
+PIXEL_FIELDS = {f.name for f in dataclasses.fields(stacks.Pixel)}
+EXAMPLE_LENSES = {"triplet": (example_triplet, 1.8), "doublet": (example_doublet, 0.5)}     # with a half diagonal, mm
+
+
+def b64(a, dtype):
+    return base64.b64encode(np.ascontiguousarray(np.asarray(a), dtype=dtype).tobytes()).decode("ascii")
+
+
+def config_from(d):
+    """DesignConfig from a dict read from JSON (lists become tuples)."""
+    return DesignConfig(**{k: tuple(v) if isinstance(v, list) else v for k, v in d.items()})
+
+
+def stop_samples(radius):
+    """Points of the stop for the ray drawings: its center and two rings."""
+    pts = [(0.0, 0.0)]
+    for frac, n in ((0.5, 6), (0.97, 12)):
+        pts += [(frac * radius * math.cos(2 * math.pi * k / n), frac * radius * math.sin(2 * math.pi * k / n))
+                for k in range(n)]
+    return np.array(pts)
+
+
+class Job:
+    """A computation that runs in its own thread: progress in [0, 1], then result or error; cancel asks it to stop."""
+
+    def __init__(self):
+        self.progress, self.done, self.error, self.result, self.cancel = 0.0, False, None, None, False
+
+
+class Project:
+    def __init__(self, half_mm=3.0):
+        self.lock, self.compute = threading.RLock(), threading.Lock()
+        self.half = float(half_mm)
+        self.run_dir, self.proc, self.log = None, None, None
+        self.jobs, self.version = {}, 0
+        self.configure(DesignConfig())
+
+    # ---- what is open
+
+    def configure(self, cfg, lens=None):
+        """Take the settings cfg: pixel, color-filter pixel, filters, optics; the design becomes an empty stack."""
+        self.cfg, self.const, self.notes = cfg, load_constants(cfg.pixel_um), []
+        if cfg.filters and Path(cfg.filters).exists():
+            self.filters = FL.load_filters(cfg.filters)
+        else:
+            self.filters = FL.synthetic()
+            self.notes.append("filter curves: synthetic (no filter file)")
+
+        def pixel(d, **default):
+            d = {**default, **d}
+            if isinstance(d.get("filters"), str):
+                d["filters"] = FL.load_filters(d["filters"])
+            return stacks.Pixel(**d)
+        self.pixel = pixel(cfg.pixel, spacer_um=cfg.spacer_um)
+        self.cfa_pixel = pixel(cfg.cfa_pixel, **{**dataclasses.asdict(self.pixel), "microlens": True,
+                                                 "filters": self.filters, "spacer_um": 0.2})
+        self.photodiode = cfg.photodiode
+        self.lens = lens
+        if lens is None and cfg.lens:
+            saved = self.run_dir / "lens.json" if self.run_dir else None
+            path = saved if saved is not None and saved.exists() else Path(cfg.lens)
+            if path.exists():
+                self.lens = Lens.from_json(path)
+            else:
+                self.notes.append(f"lens file {cfg.lens} not found: the ideal pupil is shown")
+        if cfg.half_diagonal_mm > 0:
+            self.half = cfg.half_diagonal_mm
+        self.set_lens(self.lens)
+        self.theta, self.beta, self.step = None, cfg.beta0, None
+        self.mask = np.zeros((len(cfg.layers_um), cfg.grid, cfg.grid), bool)
+        self.a = np.asarray(cfg.heights(), float)
+        self.hist, self.mtime = [], {}
+        self.version += 1
+
+    def open(self, path, layers_um=None):
+        """Open a run folder of crcam design (config.json, history.json, theta.npz) or a design file (npz with mask
+        [L, N, N] and a [L], or theta, a and beta); layers_um: the layer thicknesses of a design file."""
+        path = Path(path)
+        with self.lock:
+            if path.is_dir():
+                if not (path / "config.json").exists():
+                    raise ValueError(f"{path} is not a design run (no config.json)")
+                self.run_dir = path
+                self.configure(config_from(json.loads((path / "config.json").read_text())))
+                self.refresh()
+                return
+            with np.load(path) as z:
+                key = "mask" if "mask" in z.files else "theta"
+                if key not in z.files:
+                    raise ValueError(f"{path} holds neither mask nor theta")
+                arr = z[key]
+                a = z["a"] if "a" in z.files else None
+                beta = float(z["beta"]) if "beta" in z.files else None
+            L = arr.shape[0]
+            if layers_um and len(layers_um) != L:
+                raise ValueError(f"{path} has {L} layers, {len(layers_um)} thicknesses were given")
+            layers = tuple(layers_um) if layers_um else self.cfg.layers_um
+            guessed = len(layers) != L
+            self.run_dir = None
+            self.configure(dataclasses.replace(self.cfg, layers_um=(0.25,) * L if guessed else layers,
+                                               grid=int(arr.shape[-1])), self.lens)
+            if guessed:
+                self.notes.append(f"layer thicknesses not given: {L} layers of 0.25 um")
+            if key == "mask":
+                self.mask = arr.astype(bool)
+            else:
+                self.theta, self.beta = arr.astype(np.float32), beta or self.cfg.beta0
+            if a is not None:
+                self.a = np.asarray(a, float)
+
+    def set_optics(self, lens_path=None, half_mm=None):
+        """Another lens (a JSON prescription, "triplet" or "doublet" for the examples of crcam.lens, "" or None for the
+        ideal pupil) and sensor size (half diagonal in mm)."""
+        with self.lock:
+            if lens_path in EXAMPLE_LENSES:
+                make, half = EXAMPLE_LENSES[lens_path]
+                self.lens, self.half = make(), half
+            else:
+                self.lens = Lens.from_json(lens_path) if lens_path else None
+            if half_mm:
+                self.half = float(half_mm)
+            self.set_lens(self.lens)
+            self.version += 1
+
+    def set_lens(self, lens):
+        """The optics of the lens (None: the ideal pupil) and the pupil grid of the views: that of the settings, or for a
+        lens whose pupil is small against it, a quarter of the extent of the pupil on the axis."""
+        c = self.cfg
+        self.lens, self.ds = lens, c.ds
+        if lens is None:
+            self.optics = IdealOptics(c.na)
+            return
+        self.optics = LensOptics(lens, self.half, c.cra_corner)
+        if self.run_dir is None:
+            self.ds = min(c.ds, round(lens.field(0.0, [0.54]).extent / 4, 4))
+
+    def set_pixel(self, fields, cfa=False, photodiode=None):
+        """Change fields of the router pixel (or of the color-filter pixel) and the photodiode model."""
+        with self.lock:
+            d = {k: v for k, v in fields.items() if k in PIXEL_FIELDS and k != "filters"}
+            if isinstance(d.get("arc"), list):
+                d["arc"] = tuple(d["arc"])
+            if cfa:
+                self.cfa_pixel = dataclasses.replace(self.cfa_pixel, **d)
+            else:
+                self.pixel = dataclasses.replace(self.pixel, **d)
+            if photodiode:
+                if photodiode not in ("plane", "column", "volume", "dti"):
+                    raise ValueError("photodiode must be plane, column, volume or dti")
+                self.photodiode = photodiode
+            self.version += 1
+
+    def device_pixel(self, device):
+        """(pixel, whether it carries the router) of a device: "router", "cfa" (the color-filter pixel) or "router_cf",
+        the router on color filters: the filters and grid of the color-filter pixel on the photodiodes under the router,
+        with the distance from the router to the photodiodes kept where the filters fit into it.  A router pixel that has
+        filters of its own (from the settings of a run) is taken as it is."""
+        if device == "cfa":
+            return self.cfa_pixel, False
+        p, c = self.pixel, self.cfa_pixel
+        if device != "router_cf" or p.filters is not None:
+            return p, True
+        low = min(p.spacer_um, 0.1)
+        return dataclasses.replace(p, filters=self.filters, cf_um=c.cf_um, cf_index=c.cf_index, other_losses=c.other_losses,
+                                   grid_width_um=c.grid_width_um, grid_index=c.grid_index, spacer_um=low,
+                                   gap_um=max(0.0, p.spacer_um - c.cf_um - low)), True
+
+    def density(self):
+        """Layer patterns without shift, [L, N, N] in [0, 1]: the projected densities of a run or the binary pattern."""
+        if self.theta is None:
+            return self.mask.astype(np.float32)
+        f = filtered(self.cfg, torch.as_tensor(self.theta))
+        return PT.project(f, self.beta).numpy()
+
+    def binary(self):
+        if self.theta is None:
+            return self.mask
+        return (filtered(self.cfg, torch.as_tensor(self.theta)) > 0.5).numpy()
+
+    def state(self):
+        c = self.cfg
+        with self.lock:
+            px = {k: v for k, v in dataclasses.asdict(self.pixel).items() if k != "filters"}
+            cpx = {k: v for k, v in dataclasses.asdict(self.cfa_pixel).items() if k != "filters"}
+            return dict(config={k: v for k, v in dataclasses.asdict(c).items()}, wavelengths=list(WAVELENGTHS_NM),
+                        sites=list(SITES), layers=len(c.layers_um), half=self.half, ds=self.ds, notes=self.notes,
+                        photodiode=self.photodiode, pixel={**px, "filters": self.pixel.filters is not None},
+                        cfa_pixel={**cpx, "filters": self.cfa_pixel.filters is not None},
+                        filters=np.asarray(self.filters).tolist(), lens=self.lens.name if self.lens is not None else None,
+                        run_dir=str(self.run_dir) if self.run_dir else None, version=self.version,
+                        devices=["cpu"] + (["cuda"] if torch.cuda.is_available() else []),
+                        pool=[list(p) for p in design_pool(c.pool, c.cra_corner)])
+
+    # ---- optics
+
+    def point(self, x, y):
+        """Field point (nominal chief-ray angle, azimuth) of the sensor point (x, y) mm."""
+        r = math.hypot(x, y)
+        if r > self.half * (1 + 1e-9):
+            raise ValueError("the point is outside the sensor")
+        az = math.degrees(math.atan2(y, x)) % 360.0
+        if self.lens is None:
+            return self.cfg.cra_corner * r / self.half, az
+        return math.degrees(math.atan(r / self.half * math.tan(math.radians(self.cfg.cra_corner)))), az
+
+    def sample(self, x, y, ds=None):
+        return self.optics.sample(self.point(x, y), ds or self.ds, WAVELENGTHS_NM)
+
+    def lens_geometry(self):
+        """Sensor, stop and lens elements.  An element is a closed outline [[r, z], ...] (mm, z = 0 at the sensor) to be
+        turned around the axis."""
+        c = self.cfg
+        out = dict(sensor=dict(half=self.half, width=2 * ASPECT[0] * self.half, height=2 * ASPECT[1] * self.half),
+                   elements=[], cra_corner=c.cra_corner)
+        if self.lens is None:
+            dist = self.half / math.tan(math.radians(c.cra_corner))
+            out.update(ideal=True, name=f"ideal lens, NA {c.na:g}", length=dist,
+                       stop=dict(z=-dist, radius=dist * math.tan(math.asin(c.na))))
+            return out
+        L = self.lens
+        zv, radii, sags = (t.numpy() for t in L.outline())
+        for i, g in enumerate(L.glasses[:-1]):
+            if g == "air":
+                continue
+            R = max(radii[i][-1], radii[i + 1][-1])
+            r = np.linspace(0.0, R, radii.shape[1])
+            front = np.interp(r, radii[i], sags[i]) + zv[i]
+            back = np.interp(r, radii[i + 1], sags[i + 1]) + zv[i + 1]
+            outline = np.r_[np.c_[r, front], np.c_[r[::-1], back[::-1]]]
+            out["elements"].append(dict(outline=outline.tolist(), glass=str(g), index=float(L.index(g, 0.5876)),
+                                        z=[float(zv[i]), float(zv[i + 1])], radius=float(R)))
+        par = L.paraxial()
+        out.update(ideal=False, name=L.name or "lens", length=float(-zv[0]), efl=par["efl"], fno=par["fno"],
+                   stop=dict(z=float(zv[L.istop]), radius=float(L.semi_diameter[L.istop])))
+        return out
+
+    def rays(self, x, y, wavelength_nm=540.0):
+        """Paths [[x, y, z], ...] (mm) of rays of the beam focused at the sensor point: the chief ray first, then two
+        rings of the stop; with a lens only the rays that pass every aperture."""
+        nominal, az = self.point(x, y)
+        ca, sa = math.cos(math.radians(az)), math.sin(math.radians(az))
+        geo = self.lens_geometry()
+        pts = stop_samples(geo["stop"]["radius"])
+        ext = 0.35 * geo["length"]
+        if self.lens is None:
+            zs = geo["stop"]["z"]
+            u = np.array([x, y, -zs])
+            u = u / np.linalg.norm(u)
+            paths = [[(np.array([tx, ty, zs]) - ext * u).tolist(), [tx, ty, zs], [x, y, 0.0]] for tx, ty in pts]
+            return dict(paths=paths, field_angle=math.degrees(math.acos(u[2])), wavelength=wavelength_nm)
+        p, valid, theta = self.lens.ray_paths(math.hypot(x, y), pts, wavelength_nm / 1000.0)
+        p = p.numpy()
+        d = np.array([math.sin(math.radians(theta)), 0.0, math.cos(math.radians(theta))])
+        p = np.concatenate([p[:, :1] - ext * d, p], 1)
+        rot = np.stack([p[..., 0] * ca - p[..., 1] * sa, p[..., 0] * sa + p[..., 1] * ca, p[..., 2]], -1)
+        keep = valid.numpy()
+        keep[0] = True
+        return dict(paths=rot[keep].tolist(), field_angle=theta, wavelength=wavelength_nm)
+
+    def field(self, x, y, ds=None):
+        """The pupil seen from the sensor point: plane waves (direction sines, weights), the chief ray, the relative
+        illumination, the wavefront error in waves per wavelength (a lens) and the shift of every layer."""
+        with self.lock:
+            ps = self.sample(x, y, ds)
+            t = shift_tangent(ps.cra, ps.az)
+            w = np.asarray(ps.weights, float)
+            out = dict(x=x, y=y, nominal=self.point(x, y)[0], cra=float(ps.cra), az=float(ps.az), ds=float(ps.ds),
+                       n=len(ps.sx), sx=np.asarray(ps.sx).tolist(), sy=np.asarray(ps.sy).tolist(), weights=w.tolist(),
+                       illumination=float(w.sum()), tangent=list(t), na=self.cfg.na,
+                       shift_um=[[-float(a) * t[0], -float(a) * t[1]] for a in self.a])
+            if ps.phase is not None:
+                opd = ps.phase.detach().numpy() / (2 * math.pi)
+                opd = opd - (opd * w).sum(1, keepdims=True) / w.sum()
+                out.update(opd_waves=opd.tolist(), opd_rms=np.sqrt((opd ** 2 * w).sum(1) / w.sum()).tolist())
+            return out
+
+    # ---- pixel
+
+    def stack(self, x, y, device="router"):
+        """The pixel at the sensor point, top first: every layer with its kind, top height, thickness and either one
+        material label or a base64 map of labels [grid, grid] (uint8, index i along x); the materials with name, n and k
+        at 540 nm; the silicon depth and the height of the lens focus."""
+        with self.lock:
+            c = self.cfg
+            ps = self.sample(x, y)
+            t = shift_tangent(ps.cra, ps.az)
+            px, has_router = self.device_pixel(device)
+            router = (self.binary(), c.layers_um, self.a) if has_router else None
+            silicon = self.photodiode != "plane"
+            st = stacks.build(px, c.grid, c.period_um, router, t, silicon)
+            layers, z, j = [], st.height, 0
+            for (lab, d), kind in zip(st.layers, st.kinds):
+                row = dict(kind=kind, top=float(z), thickness=float(d))
+                if kind == "router":
+                    j += 1
+                    row.update(index=j, shift=[-float(self.a[j - 1]) * t[0], -float(self.a[j - 1]) * t[1]],
+                               a=float(self.a[j - 1]))
+                if torch.is_tensor(lab):
+                    m = lab.numpy().round().astype(np.uint8)
+                    row.update(map=b64(m, np.uint8), fill=float((m == m.max()).mean()))
+                else:
+                    row["label"] = int(lab)
+                layers.append(row)
+                z -= d
+            mats = []
+            for name, m in zip(st.names, st.materials):
+                n = complex(m(0.54) if callable(m) else m) ** 0.5
+                mats.append(dict(name=name, n=n.real, k=abs(n.imag)))
+            return dict(device=device, layers=layers, materials=mats, grid=c.grid, period=c.period_um, height=st.height,
+                        silicon=silicon, si_depth=px.si_depth_um if silicon else 0.0,
+                        focus=(st.top + c.focus_above_um) if router is not None else 0.0, cra=float(ps.cra),
+                        az=float(ps.az), photodiode=self.photodiode, version=self.version)
+
+    def patterns(self):
+        """Layer patterns without shift as uint8 [L, N, N] (255 = SiN), the shift coefficients, beta and the step."""
+        with self.lock:
+            d = self.density()
+            return dict(layers=d.shape[0], grid=d.shape[1], data=b64(np.clip(d * 255.0, 0, 255).round(), np.uint8),
+                        a=np.asarray(self.a).tolist(), beta=self.beta, step=self.step, binary=self.theta is None,
+                        fill=d.mean((1, 2)).tolist(), version=self.version)
+
+    # ---- coupled-wave solution
+
+    def solve(self, x, y, orders=None, ds=None, photodiode=None, device="router", job=None, compute="cpu"):
+        """Solve the pixel at the sensor point for every plane wave of its pupil and every wavelength.
+
+        orders, ds: Fourier orders and pupil grid (default: those of the settings); photodiode: the model that counts the
+        light (default: that of the project); device: "router" (the thresholded design), "router_cf" (it on color filters)
+        or "cfa" (the color-filter pixel); compute: the torch device of the solver.
+        Returns shares [wavelength, plane wave, site] (the share of the light of a plane wave on the unit cell that a site
+        counts, mean of the polarizations), H0 [site, wavelength] (the same for the whole pupil: uniform light), qe
+        [wavelength] (what turns a counted photon into an electron in this model), and keeps the intensity maps."""
+        job = job or Job()
+        c = self.cfg
+        with self.lock:
+            orders, ds = int(orders or c.orders), float(ds or self.ds)
+            mode = photodiode or self.photodiode
+            ps = self.sample(x, y, ds)
+            px, has_router = self.device_pixel(device)
+            router = (torch.as_tensor(self.binary(), dtype=torch.float32), c.layers_um, self.a.copy()) if has_router else None
+            version, step = self.version, self.step
+        nw = len(WAVELENGTHS_NM)
+        chunks = min(4 * nw, nw * len(ps.sx))              # batches of solves, for the progress
+        with self.compute, torch.no_grad():
+            pr = sensor_problem(ps, px, c.grid, router, mode, c.period_um, orders, c.focus_above_um, compute, chunks=chunks)
+            parts = []
+            for k in range(chunks):
+                if job.cancel:
+                    raise RuntimeError("cancelled")
+                parts.append(solve_sensor(pr, k))
+                job.progress = (k + 1) / (chunks + 2)
+            amps = torch.cat([p[0] for p in parts])
+            aux = None if parts[0][1] is None else tuple(torch.cat([p[1][i] for p in parts]) for i in range(3))
+            tm = sensor_model(pr, pr.ref_solver.field(pr.ref_layers), self.const)
+            job.progress = (chunks + 1) / (chunks + 2)
+            shares, maps = [], []
+            for j in range(nw):
+                O, T = tm.overlaps(amps, j, aux)
+                share = torch.stack([torch.diagonal(O[b], dim1=1, dim2=2).real.mean(0) for b in SITES], 1)
+                shares.append(share.cpu().numpy())
+                maps.append(tm.intensity(amps, j, T, aux).cpu().numpy().astype(np.float32))
+        w = np.asarray(ps.weights, float)
+        shares = np.array(shares)
+        qe = self.const["QE"] if tm.qe is None else tm.qe
+        out = dict(x=x, y=y, device=device, photodiode=pr.mode, orders=orders, ds=ds, cra=float(ps.cra), az=float(ps.az),
+                   n=len(ps.sx), sx=np.asarray(ps.sx).tolist(), sy=np.asarray(ps.sy).tolist(), weights=w.tolist(),
+                   shares=shares.tolist(), H0=np.einsum("n,jnb->bj", w, shares).tolist(), qe=np.asarray(qe).tolist(),
+                   illumination=float(w.sum()), version=version, step=step)
+        job.maps = np.array(maps)
+        job.weights = w
+        job.result, job.progress, job.done = out, 1.0, True
+        return out
+
+    def start_solve(self, **kw):
+        """solve() in a thread; returns the id of its Job (kept: the last four)."""
+        job = Job()
+        jid = f"j{len(self.jobs) + 1}"
+
+        def work():
+            try:
+                self.solve(job=job, **kw)
+            except (RuntimeError, ValueError) as ex:
+                job.error, job.done = str(ex)[:300], True
+        self.jobs[jid] = job
+        for old in list(self.jobs)[:-4]:
+            del self.jobs[old]
+        threading.Thread(target=work, daemon=True).start()
+        return jid
+
+    def intensity(self, jid, j, n=-1):
+        """Intensity map [64, 64] (float32, base64; index i along x) of a solved job at wavelength j: of plane wave n, or
+        for n = -1 of uniform light over the pupil.  The mean of a map is the share of the light that the sites count."""
+        job = self.jobs[jid]
+        m = job.maps[j]
+        m = m[n] if n >= 0 else np.tensordot(job.weights, m, 1) / job.weights.sum()
+        return dict(size=m.shape[0], data=b64(m, np.float32), max=float(m.max()), mean=float(m.mean()))
+
+    # ---- design run
+
+    def refresh(self):
+        """Read history.json and theta.npz of the run folder if they changed (a file being written is read next time)."""
+        if self.run_dir is None:
+            return
+        for name in ("history.json", "theta.npz"):
+            f = self.run_dir / name
+            try:
+                mt = f.stat().st_mtime_ns
+                if self.mtime.get(name) == mt:
+                    continue
+                if name == "history.json":
+                    self.hist = json.loads(f.read_text())
+                else:
+                    with np.load(f) as z:
+                        self.theta, self.a = z["theta"].astype(np.float32), z["a"].astype(float)
+                        self.step, self.beta = int(z["step"]), float(z["beta"])
+                    self.version += 1
+                self.mtime[name] = mt
+            except (OSError, ValueError, EOFError, KeyError):
+                continue
+
+    def run_state(self, since=0):
+        """The rows of history.json from index `since`, and the state of the run started from the interface."""
+        with self.lock:
+            self.refresh()
+            running = self.proc is not None and self.proc.poll() is None
+            tail = ""
+            if self.run_dir is not None and (self.run_dir / "run.log").exists():
+                with open(self.run_dir / "run.log", "rb") as fh:
+                    fh.seek(max(0, os.path.getsize(self.run_dir / "run.log") - 3000))
+                    tail = fh.read().decode("utf8", "replace")
+            return dict(dir=str(self.run_dir) if self.run_dir else None, running=running, n=len(self.hist),
+                        rows=self.hist[since:], version=self.version, step=self.step, beta=self.beta,
+                        steps=self.cfg.steps, exit=None if self.proc is None or running else self.proc.returncode, log=tail)
+
+    def start_run(self, out_dir, config, init=0.5, device="cpu", synthetic=False, threads=1, on_filters=False):
+        """Start crcam design in a process of its own (or resume the run of out_dir) and watch its folder.  config: fields
+        of DesignConfig; synthetic: write synthetic crops and filter curves into the folder and design with them;
+        on_filters: design the router on color filters (device_pixel("router_cf")), which needs a silicon photodiode."""
+        with self.lock:
+            if self.proc is not None and self.proc.poll() is None:
+                raise ValueError("a design run is already running")
+            out = Path(out_dir)
+            out.mkdir(parents=True, exist_ok=True)
+            d = dict(config)
+            if synthetic:
+                d["design_crops"] = str(scenes.write_synthetic(out / "synthetic_crops.npz", 6))
+                d["filters"] = str(FL.write_synthetic(out / "synthetic_filters.csv"))
+            if on_filters:
+                if d.get("photodiode", "plane") == "plane":
+                    raise ValueError("a router on color filters is designed on silicon: photodiode column or volume")
+                px, _ = self.device_pixel("router_cf")
+                names = ("cf_um", "cf_index", "other_losses", "grid_width_um", "grid_index", "gap_um", "spacer_um", "arc")
+                d["pixel"] = {**{k: getattr(px, k) for k in names}, "filters": d.get("filters", "")}
+            if self.lens is not None:                      # the lens of the project, as a file the run reads
+                self.lens.to_json(out / "lens_start.json")
+                d.update(lens=str(out / "lens_start.json"), half_diagonal_mm=self.half)
+            cfg = config_from(d)
+            for name, f in (("design crops", cfg.design_crops), ("filters", cfg.filters)):
+                if not f or not Path(f).exists():
+                    raise ValueError(f"{name}: give an existing file or choose the synthetic scenes")
+            (out / "gui_config.json").write_text(json.dumps(dataclasses.asdict(cfg), indent=1))
+            env = dict(os.environ, OMP_NUM_THREADS=str(threads), MKL_NUM_THREADS=str(threads), PYTHONIOENCODING="utf-8",
+                       PYTHONPATH=os.pathsep.join(p for p in sys.path if p))
+            self.log = open(out / "run.log", "ab")
+            self.proc = subprocess.Popen([sys.executable, "-m", "crcam.cli", "design", str(out / "gui_config.json"), str(out),
+                                          "--init", str(init), "--device", device], stdout=self.log,
+                                         stderr=subprocess.STDOUT, env=env)
+            self.run_dir = out
+            self.configure(cfg)
+            if not (out / "theta.npz").exists():
+                self.theta = np.full((len(cfg.layers_um), cfg.grid, cfg.grid), float(init), np.float32)
+            self.refresh()
+
+    def stop_run(self):
+        with self.lock:
+            if self.proc is not None and self.proc.poll() is None:
+                self.proc.terminate()
+                self.proc.wait(timeout=20)
+            if self.log is not None:
+                self.log.close()
+                self.log = None

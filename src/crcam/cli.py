@@ -1,9 +1,10 @@
-"""Command line: crcam design | evaluate | gain | metrics.
+"""Command line: crcam design | evaluate | gain | metrics | gui.
 
   crcam design CONFIG.json OUT_DIR [--init START.npz | --init 0.5] [--device cpu]
   crcam evaluate DESIGN.npz OUT.json --crops TEST.npz --filters CFA.csv [--layers 0.25x16] [--map] [--ladder] [--cfa-only]
   crcam gain DESIGN_TEST.json CFA_CURVE.json
   crcam metrics H_router_0.npz H_cfa_0.npz --chart CHART.csv [--noise full_well=6000,prnu=0.01,adc_gain=0.25,adc_bits=14]
+  crcam gui [RUN_DIR | DESIGN.npz] [--layers 0.25x16] [--lens LENS.json | triplet | doublet] [--half-diagonal 3] [--port 8765]
 """
 from __future__ import annotations
 
@@ -68,6 +69,15 @@ def main(argv=None):
     m.add_argument("--chart", required=True, help="CSV of the 24 ColorChecker reflectances (wavelength_nm, 24 columns)")
     m.add_argument("--noise", default="", help=NOISE_HELP)
     m.add_argument("--exposures", default="160,2560", help="exposures of the chart, photons per unit cell")
+    u = sub.add_parser("gui", help="graphical interface in the browser: lens, sensor, pixel, pupil and a design run")
+    u.add_argument("path", nargs="?", default=None,
+                   help="run folder of crcam design (it may be running), or a design file (mask and a, or theta)")
+    u.add_argument("--layers", default=None, help="layer thicknesses of a design file, as for evaluate")
+    u.add_argument("--lens", default=None,
+                   help="JSON prescription of a lens, or triplet or doublet for the examples of crcam.lens")
+    u.add_argument("--half-diagonal", type=float, default=None, help="half diagonal of the sensor, mm")
+    u.add_argument("--port", type=int, default=8765)
+    u.add_argument("--no-browser", action="store_true", help="do not open the page in the browser")
     args = ap.parse_args(argv)
 
     if args.cmd == "design":
@@ -134,6 +144,15 @@ def main(argv=None):
             de = [cam.chart_de(chart, p) for p in phis]
             print(f + "".join(f"  {a:14.2f}  {b:14.2f}" for a, b in de) +
                   f"  {20 * np.log10(cam.ysnr([40.0])[0]):10.2f}  {cam.snr10():5.1f}  {cam.edge_sfr()[2]:5.3f}")
+    elif args.cmd == "gui":
+        from .gui.model import Project
+        from .gui.server import serve
+        project = Project()
+        if args.path:
+            project.open(args.path, _layers(args.layers) if args.layers else None)
+        if args.lens or args.half_diagonal:
+            project.set_optics(args.lens, args.half_diagonal)
+        serve(project, args.port, not args.no_browser)
     return 0
 
 

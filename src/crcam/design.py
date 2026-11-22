@@ -10,7 +10,11 @@ receives, is not taken; the step after it starts from the last accepted pattern 
 
 Files in the output folder: history.json (one row per step), theta.npz (theta, a, step, beta; the run resumes from it),
 best_theta.npz and best_binary.npz (thresholded pattern) of the best evaluation, cache/ (unpatterned-stack fields and CFA
-color differences per field point).
+color differences per field point), lens.json (the lens, when it is optimized with the router).
+
+The defaults are the model of the paper.  The settings photodiode, pixel, cfa_model, cfa_pixel, noise and lens design the
+router for a silicon pixel (stacks.Pixel), against a CFA pixel solved like it, with the noise of a given sensor and behind a
+given lens (crcam.lens); with lens_lr > 0 the lens variables are updated with the router.
 """
 from __future__ import annotations
 
@@ -23,13 +27,16 @@ import numpy as np
 import torch
 
 from . import pattern as PT
+from . import stacks
 from .constants import load as load_constants
 from .decoder import Decoder
+from .evaluate import sensor_problem, sensor_transfer, solve_sensor
 from .filters import load_filters
+from .materials import permittivity
 from .objective import EXPOSURES, GainObjective, bayer_penalty, cfa_table
-from .pupil import NA, design_pool, pupil_grid, shift_tangent, strata
+from .pupil import NA, IdealOptics, LensOptics, design_pool, shift_tangent, strata
 from .scenes import load_crops
-from .solver import StackSolver
+from .solver import WAVELENGTHS_NM, MaterialStackSolver, StackSolver
 from .transfer import TransferModel
 
 
@@ -64,6 +71,16 @@ class DesignConfig:
     floor_db: float | None = 0.0
     bayer_weight: float = 1.0
     chunks: int = 1                                # batches of solves per field point (memory only)
+    noise: dict = dataclasses.field(default_factory=dict)   # fields of crcam.decoder.SensorNoise (full_well, dark_current, ...)
+    photodiode: str = "plane"                      # "plane" (the paper), or silicon: "column" (isolated) or "volume" (not)
+    pixel: dict = dataclasses.field(default_factory=dict)       # fields of crcam.stacks.Pixel for the layers under the router
+    cfa_model: str = "ideal"                       # "ideal" (the paper) or "stack": the CFA pixel solved like the router
+    cfa_pixel: dict = dataclasses.field(default_factory=dict)   # fields of stacks.Pixel for the CFA pixel
+    lens: str = ""                                 # JSON prescription of a lens (crcam.lens); empty: the ideal pupil
+    half_diagonal_mm: float = 0.0                  # half diagonal of the sensor behind that lens
+    cra_corner: float = 25.0                       # nominal chief-ray angle of the sensor corner (places the field points)
+    lens_lr: float = 0.0                           # > 0: learning rate of the lens variables, optimized with the router
+    lens_variables: tuple = ("curvature",)         # which lens variables (crcam.lens.Lens.variables)
     design_crops: str = ""                         # npz of the design crops (crcam.scenes)
     filters: str = ""                              # CSV of the filters of the CFA inside the objective (crcam.filters)
 
@@ -92,8 +109,32 @@ class Design:
         self.dz = -(cfg.spacer_um + sum(cfg.layers_um) + cfg.focus_above_um)
         self.const = load_constants(cfg.pixel_um)
         cubes, white, _, _ = load_crops(cfg.design_crops)
-        self.dec = Decoder(self.const, cubes, white, device=self.dev, single=True, chunk=25)
+        self.dec = Decoder(self.const, cubes, white, device=self.dev, single=True, chunk=25, noise=cfg.noise or None)
         self.filters = load_filters(cfg.filters)
+        self.paper = cfg.photodiode == "plane" and not cfg.pixel
+        if cfg.photodiode not in ("plane", "column", "volume"):
+            raise ValueError('the design takes photodiode "plane", "column" or "volume"; test a design with "dti"')
+
+        def pixel(d, **default):
+            d = {**default, **d}
+            if isinstance(d.get("filters"), str):
+                d["filters"] = load_filters(d["filters"])
+            return stacks.Pixel(**d)
+        self.pixel = pixel(cfg.pixel, spacer_um=cfg.spacer_um)
+        if self.pixel.microlens:
+            raise ValueError("microlenses above the router are not part of the design stack")
+        self.cfa_pixel = pixel(cfg.cfa_pixel, **{**dataclasses.asdict(self.pixel), "microlens": True, "filters": self.filters,
+                                                 "spacer_um": 0.2})
+        self.lens, self.lens_vars = None, {}
+        if cfg.lens:
+            from .lens import Lens
+            saved = self.out / "lens.json"
+            self.lens = Lens.from_json(saved if cfg.lens_lr > 0 and saved.exists() else cfg.lens)
+            if cfg.lens_lr > 0:
+                self.lens_vars = self.lens.variables(tuple(cfg.lens_variables))
+            self.optics = LensOptics(self.lens, cfg.half_diagonal_mm, cfg.cra_corner)
+        else:
+            self.optics = IdealOptics(cfg.na)
         self.fields = design_pool(cfg.pool)
         self.strata = strata(self.fields, cfg.split_deg)
         self.lr_scale = cfg.lr_scale if cfg.lr_scale is not None else 0.4 / float(np.mean(cfg.layers_um))
@@ -107,29 +148,67 @@ class Design:
             f = torch.stack([PT.gaussian_filter(theta[j], c.filter_sigma_um / self.px) for j in range(self.L)])
         return PT.symmetrize(f)
 
+    def cached(self, name, point, make):
+        """A tensor of a field point from the cache folder, or made and stored there (no cache while the lens changes)."""
+        if self.lens_vars:
+            return make()
+        f = self.cache / f"{name}_{point[0]:.4f}_{point[1]:.4f}.pt"
+        if f.exists():
+            return torch.load(f, weights_only=True).to(self.dev)
+        x = make()
+        torch.save(x.cpu(), f)
+        return x
+
     def build(self, point, ds=None):
         """Solver, transfer model and objective at a field point (the unpatterned field and the CFA cached on disk)."""
         c = self.cfg
         ds = ds or c.ds
-        sx, sy, iv, jv = pupil_grid(*point, ds, c.na)
-        solver = StackSolver(sx, sy, c.layers_um, period_um=c.period_um, grid=c.grid, orders=c.orders, spacer_um=c.spacer_um,
-                             device=self.dev, chunks=c.chunks)
-        tag = f"{point[0]:.4f}_{point[1]:.4f}"
-        f_empty, f_cfa = self.cache / f"empty_{tag}.pt", self.cache / f"cfa_{tag}.pt"
-        if f_empty.exists():
-            empty = torch.load(f_empty, weights_only=True).to(self.dev)
-        else:
-            empty = solver.empty_amplitudes()
-            torch.save(empty.cpu(), f_empty)
-        tm = TransferModel(sx, sy, iv, jv, ds, point[0], solver.wavelengths_nm, c.orders, empty, self.dz, self.const["KX"],
-                           self.const["KY"], c.spacer_um, c.period_um)
-        if f_cfa.exists():
-            cfa = torch.load(f_cfa, weights_only=True).to(self.dev)
-        else:
-            cfa = cfa_table(self.dec, *tm.cfa(empty, self.filters), c.exposures)
-            torch.save(cfa.cpu(), f_cfa)
-        obj = GainObjective(self.dec, cfa, c.exposures, c.floor_db)
+        ps = self.optics.sample(point, ds, WAVELENGTHS_NM)
+        kw = dict(period_um=c.period_um, grid=c.grid, orders=c.orders, device=self.dev, chunks=c.chunks)
+        C = self.const
+
+        def paper_model():
+            s = StackSolver(ps.sx, ps.sy, c.layers_um, spacer_um=c.spacer_um, **kw)
+            e = self.cached("empty", point, s.empty_amplitudes)
+            return s, e, TransferModel(ps.sx, ps.sy, ps.iv, ps.jv, ds, ps.cra, s.wavelengths_nm, c.orders, e, self.dz, C["KX"],
+                                       C["KY"], c.spacer_um, c.period_um, weights=ps.weights, phase=ps.phase)
+        qe = None
+        if self.paper:
+            solver, empty, tm = paper_model()
+        else:                                               # the router on the fixed layers of the pixel, silicon below
+            below = dataclasses.replace(self.pixel, dti_depth_um=0.0)
+            st = stacks.build(below, c.grid, c.period_um, None, shift_tangent(ps.cra, ps.az), True)
+            solver = StackSolver(ps.sx, ps.sy, c.layers_um, spacer_um=0.0, below=(st.materials, st.layers),
+                                 eps_out=permittivity("Si"), **kw)
+            height = sum(c.layers_um) + st.height
+            rmats, rlayers = stacks.reference(height, self.pixel.arc)
+            ref = MaterialStackSolver(ps.sx, ps.sy, rmats, permittivity("Si"), **kw)
+            empty = self.cached("empty_si", point, lambda: ref.field(rlayers))
+            tm = TransferModel(ps.sx, ps.sy, ps.iv, ps.jv, ds, ps.cra, solver.wavelengths_nm, c.orders, empty,
+                               -(height + c.focus_above_um), C["KX"], C["KY"], 0.0, c.period_um, photodiode=c.photodiode,
+                               si_depth_um=self.pixel.si_depth_um, weights=ps.weights, phase=ps.phase)
+            qe = tm.qe
+
+        def cfa():
+            with torch.no_grad():
+                if c.cfa_model == "ideal":
+                    _, e, t = (solver, empty, tm) if self.paper else paper_model()
+                    return cfa_table(self.dec, *t.cfa(e, self.filters), c.exposures)
+                pr = sensor_problem(ps, self.cfa_pixel, c.grid, None, c.photodiode, c.period_um, c.orders, c.focus_above_um,
+                                    self.dev, c.chunks)
+                amps, aux = solve_sensor(pr)
+                H, H0, q, _ = sensor_transfer(pr, amps, pr.ref_solver.field(pr.ref_layers), C, aux)
+                return cfa_table(self.dec, H, H0, c.exposures, q)
+        obj = GainObjective(self.dec, self.cached("cfa", point, cfa), c.exposures, c.floor_db, qe=qe)
         return solver, tm, obj
+
+    def tangent(self, point):
+        """tan(theta_0) (cos psi, sin psi) of a field point, from the chief ray of the optics."""
+        if self.lens is None:
+            return shift_tangent(*point)
+        with torch.no_grad():
+            ps = self.optics.sample(point, self.cfg.ds, WAVELENGTHS_NM)
+        return shift_tangent(ps.cra, ps.az)
 
     def objective(self, tm, obj, step, record):
         """Function of the amplitudes: J minus the Bayer-order penalty; record receives the largest transmission."""
@@ -146,7 +225,7 @@ class Design:
             fil = self.filtered(theta)
             for p in self.fields[::self.cfg.eval_stride]:
                 solver, tm, obj = self.build(p)
-                r = (PT.shift_continuous(fil, a, shift_tangent(*p), self.px) > 0.5).float()
+                r = (PT.shift_continuous(fil, a, self.tangent(p), self.px) > 0.5).float()
                 out.append(float(self.objective(tm, obj, None, {})(solver.amplitudes(r))))
                 levels.append(obj.last.tolist())
         return out, levels
@@ -181,6 +260,9 @@ def run(cfg: DesignConfig, out_dir, init=None, device=None, log=print):
     theta.requires_grad_(True)
     a.requires_grad_(True)
     opt = torch.optim.Adam([dict(params=[theta], lr=0.0), dict(params=[a], lr=0.0)], betas=(0.9, 0.999))
+    lens_params = list(D.lens_vars.values())
+    if lens_params:
+        opt.add_param_group(dict(params=lens_params, lr=0.0))
     e_scale, nfail, hJ, beta_step = 1.0, 0, [], -99
     lw0 = None
     if start and cfg.linewidth_um > 0:
@@ -193,13 +275,15 @@ def run(cfg: DesignConfig, out_dir, init=None, device=None, log=print):
         lr = min(0.05, D.lr_scale / beta) * warm * e_scale
         opt.param_groups[0]["lr"] = lr
         opt.param_groups[1]["lr"] = cfg.lr_a * warm * e_scale
+        if lens_params:
+            opt.param_groups[2]["lr"] = cfg.lens_lr * warm * e_scale
         opt.zero_grad()
         idx = [int(rng.choice(s)) for s in D.strata]
         vals, bad, rec, last = [], None, {}, None
         for i in idx:
             p = D.fields[i]
             solver, tm, obj = D.build(p)
-            rho = PT.project(PT.shift_continuous(D.filtered(theta), a, shift_tangent(*p), D.px), beta)
+            rho = PT.project(PT.shift_continuous(D.filtered(theta), a, D.tangent(p), D.px), beta)
             try:
                 v, g, _ = solver.value_and_grad(rho, D.objective(tm, obj, k, rec))
                 rho.backward(gradient=-g)
@@ -232,6 +316,9 @@ def run(cfg: DesignConfig, out_dir, init=None, device=None, log=print):
         with torch.no_grad():
             theta.grad /= len(idx)
             a.grad /= len(idx)
+            for q in lens_params:                           # the backward pass of the objective gave +dJ/d(lens)
+                if q.grad is not None:
+                    q.grad.neg_().div_(len(idx)).nan_to_num_(0.0)
         lam = 0.0
         if cfg.linewidth_um > 0:
             lw0 = k if lw0 is None else lw0
@@ -279,5 +366,7 @@ def run(cfg: DesignConfig, out_dir, init=None, device=None, log=print):
         (D.out / "history.json").write_text(json.dumps(hist))
         np.savez_compressed(D.out / "theta.npz", theta=theta.detach().cpu().numpy(), a=a.detach().cpu().numpy(), step=k,
                             beta=beta)
+        if lens_params:
+            D.lens.to_json(D.out / "lens.json")
         log(json.dumps({q: v for q, v in row.items() if q not in ("fields", "a")}))
     return best

@@ -24,26 +24,49 @@ class StackSolver:
 
     sx, sy: direction sines of the plane waves; layers_um: layer thicknesses, top first; period_um: period of the 2 x 2
     pixel unit; grid: samples of a layer pattern per period and axis; orders: Fourier orders per axis; chunks: number of
-    batches the solves are split into (memory only, the result does not depend on it)."""
+    batches the solves are split into (memory only, the result does not depend on it).
+
+    below: fixed layers of other materials under the patterned layers, as (materials, layers) of crcam.stacks (label maps
+    and thicknesses, top first), for example a spacer, color filters and an anti-reflection layer; eps_out: the medium under
+    everything (default SiO2; silicon for the silicon photodiode models).  The field is then the one below these layers."""
 
     def __init__(self, sx, sy, layers_um, wavelengths_nm=WAVELENGTHS_NM, period_um=2.0, grid=128, orders=8, spacer_um=1.25,
-                 device=None, dtype=torch.complex64, chunks=1):
+                 device=None, dtype=torch.complex64, chunks=1, below=None, eps_out=None):
         self.layers_um = [float(d) for d in layers_um]
         self.stack = Stack(period_um=(period_um, period_um), thickness_um=sum(self.layers_um), density_shape=(grid, grid),
                            fourier_orders=(orders, orders), eps_design=permittivity("SiN"), eps_fill=permittivity("SiO2"),
-                           eps_in=1.0, eps_out=permittivity("SiO2"), detector_z_um=spacer_um)
+                           eps_in=1.0, eps_out=eps_out or permittivity("SiO2"), detector_z_um=spacer_um)
         self.rays = [Ray(t, p, 1.0) for t, p in ray_angles(sx, sy)]
         self.wavelengths_nm = tuple(float(w) for w in wavelengths_nm)
         self.kw = dict(rays=self.rays, wavelengths_nm=self.wavelengths_nm, device=device, dtype=dtype)
         self.fwd = ColorRouterForward(stack=self.stack, **self.kw)
         self.device = self.fwd.device
+        self.below, self.below_fwd = None, None
+        if below:
+            mats, lay = below
+            self.below_fwd = MaterialForward(materials=[m if callable(m) else (lambda w, m=m: m) for m in mats],
+                                             stack=self.stack, **self.kw)
+            self.below = [(lab if torch.is_tensor(lab) else torch.full((grid, grid), float(lab))).to(self.device, torch.float32)
+                          for lab, _ in lay], [float(d) for _, d in lay]
         self.retry = {}
         n = len(self.fwd.solve_spec)
         self.n_solves = n
         self.bounds = [round(i * n / chunks) for i in range(chunks + 1)]
 
+    def _blocks(self, solves):
+        """The fixed layers below the patterned ones as stored layer blocks for these solves (no gradient)."""
+        if not self.below:
+            return []
+        with torch.no_grad():
+            return [self.below_fwd.layer_block(lab, d, solves=solves) for lab, d in zip(*self.below)]
+
     def _field(self, densities, thicknesses, solves):
         fwd = self.fwd
+        if self.below:
+            out = fwd.stack_field(list(zip(densities, thicknesses)) + self._blocks(solves), solves=solves)
+            if not bool(torch.isfinite(out.detach()).all()):
+                raise RuntimeError("field not finite (an order may sit on a Rayleigh point)")
+            return out
         out = fwd.stack_field(list(zip(densities, thicknesses)), solves=solves)
         bad = [k for k in range(out.shape[0]) if not bool(torch.isfinite(out[k]).all())]
         for nudge in RETRY_NUDGES:
@@ -93,3 +116,117 @@ class StackSolver:
             torch.autograd.backward(e, grad_tensors=ga[self.bounds[c]:self.bounds[c + 1]])
             del e
         return float(value), rho.grad.detach(), amps
+
+
+class MaterialForward(ColorRouterForward):
+    """ColorRouterForward whose layers are maps of material labels: the value k of a sample selects materials[k], a number or
+    a function of the wavelength in um giving the relative permittivity (absorbing: Im > 0)."""
+
+    def __init__(self, *, materials, **kw):
+        super().__init__(**kw)
+        table = [[complex(m(w / 1000.0) if callable(m) else m) for m in materials] for w in self.wavelengths_nm]
+        self.palette = torch.tensor(table, dtype=self.cdt, device=self.device)
+
+    def _econv(self, labels):
+        idx = labels.detach().round().long()
+        eps = self.palette[:, idx].permute(1, 0, 2, 3)
+        spec = (torch.fft.fft2(eps) / (self.shape[0] * self.shape[1])).reshape(-1, *self.shape)
+        e = torch.complex(spec.real[:, self.conv_ix, self.conv_iy], spec.imag[:, self.conv_ix, self.conv_iy])
+        return e, torch.linalg.inv(e)
+
+
+class MaterialStackSolver:
+    """Field below a stack whose layers are maps of material labels, at one field point, for evaluation (no gradient).
+
+    materials: permittivities (numbers or functions of the wavelength in um) indexed by the labels; eps_out: the medium below
+    the stack (for example silicon); the superstrate is air.  Layers are given top first as (label map [grid, grid] or one
+    label for a uniform layer, thickness in um).  The field is that of StackSolver, in the medium below."""
+
+    def __init__(self, sx, sy, materials, eps_out, wavelengths_nm=WAVELENGTHS_NM, period_um=2.0, grid=128, orders=8, device=None,
+                 dtype=torch.complex64, chunks=1):
+        eps = [m if callable(m) else (lambda w, m=m: m) for m in materials]
+        mag = [abs(complex(e(0.55))) for e in eps]
+        self.stack = Stack(period_um=(period_um, period_um), thickness_um=1.0, density_shape=(grid, grid),
+                           fourier_orders=(orders, orders), eps_design=eps[mag.index(max(mag))],
+                           eps_fill=eps[mag.index(min(mag))], eps_in=1.0, eps_out=eps_out, detector_z_um=0.0)
+        self.rays = [Ray(t, p, 1.0) for t, p in ray_angles(sx, sy)]
+        self.wavelengths_nm = tuple(float(w) for w in wavelengths_nm)
+        self.kw = dict(materials=eps, rays=self.rays, wavelengths_nm=self.wavelengths_nm, device=device, dtype=dtype)
+        self.fwd = MaterialForward(stack=self.stack, **self.kw)
+        self.device = self.fwd.device
+        self.grid = grid
+        self.retry = {}
+        n = len(self.fwd.solve_spec)
+        self.n_solves = n
+        self.bounds = [round(i * n / chunks) for i in range(chunks + 1)]
+
+    def _layers(self, layers):
+        out = []
+        for lab, d in layers:
+            if not torch.is_tensor(lab):
+                lab = torch.full((self.grid, self.grid), float(lab), device=self.device)
+            out.append((lab.to(self.device, torch.float32), float(d)))
+        return out
+
+    def field(self, layers, chunk=None):
+        """Field below the stack [solve, 2N, 2] for all solves or one chunk."""
+        if chunk is None:
+            return torch.cat([self.field(layers, c) for c in range(len(self.bounds) - 1)])
+        solves = list(range(self.bounds[chunk], self.bounds[chunk + 1]))
+        lay = self._layers(layers)
+        with torch.no_grad():
+            out = self.fwd.stack_field(lay, solves=solves)
+            bad = [k for k in range(out.shape[0]) if not bool(torch.isfinite(out[k]).all())]
+            for nudge in RETRY_NUDGES:
+                if not bad:
+                    break
+                if nudge not in self.retry:
+                    self.retry[nudge] = MaterialForward(stack=dataclasses.replace(self.stack, rayleigh_nudge=nudge), **self.kw)
+                redo = self.retry[nudge].stack_field(lay, solves=[solves[k] for k in bad])
+                ok = [i for i in range(len(bad)) if bool(torch.isfinite(redo[i]).all())]
+                if ok:
+                    rows = torch.as_tensor([bad[i] for i in ok], device=out.device)
+                    out = out.index_copy(0, rows, redo[torch.as_tensor(ok, device=out.device)])
+                bad = [bad[i] for i in range(len(bad)) if i not in ok]
+        if bad:
+            raise RuntimeError(f"field not finite at every Rayleigh nudge for solves {[solves[k] for k in bad][:5]}")
+        return out
+
+    def field_and_surface(self, layers, probe, chunk=None):
+        """Field below the stack [solve, 2N, 2], the tangential E and H orders at the bottom of layer `probe` (index into
+        layers; a thin layer, e.g. the anti-reflection layer, so that the plane below it is the silicon surface) and the
+        incident flux [solve, 2] in the same units (H as k / k0 x E).  It reads the planes from the stack state of
+        spectra_rcwa (adjoint.solve_stack), which the public stack_field does not return."""
+        if chunk is None:
+            parts = [self.field_and_surface(layers, probe, c) for c in range(len(self.bounds) - 1)]
+            return tuple(torch.cat([p[k] for p in parts]) for k in range(4))
+        from spectra_rcwa import adjoint
+        from spectra_rcwa.geometry import BDD
+        solves = list(range(self.bounds[chunk], self.bounds[chunk + 1]))
+        lay, fwd = self._layers(layers), self.fwd
+        with torch.no_grad():
+            fwd._prepare()
+            e_all, einv_all = fwd._econv(torch.stack([lab for lab, _ in lay]))
+            items = [(fwd._solves(slot, solves), d) for slot, (_, d) in enumerate(lay)]
+            out, top, state = adjoint.solve_stack(fwd, e_all, einv_all, items)
+            segs = state.segs
+            if state.top_inv is None:                              # the top layer went through its S-matrix
+                e, first = segs[0].below(segs[0].tx @ segs[0].a_top), 1
+            else:
+                e, first = top, 0
+            if probe < first or not isinstance(segs[probe], adjoint._Recursion):
+                raise ValueError("the probe layer must be a thin layer below the top layer")
+            for seg in segs[first:probe + 1]:
+                if isinstance(seg, adjoint._Block):
+                    e = seg.below(seg.tx @ (seg.inv_top @ e))
+                else:
+                    for d in seg.ds:
+                        e = d @ e
+            y = segs[probe].ys[-1]                                 # admittance of everything below the probe layer
+            h = y.left(e) if isinstance(y, BDD) else y @ e
+            g, n = items[0][0], fwd.n_orders
+            hin = g.vi.left(g.e_in)
+            inc = (g.e_in[:, :n] * hin[:, n:].conj() - g.e_in[:, n:] * hin[:, :n].conj()).real.sum(1)
+        if not bool(torch.isfinite(out).all() and torch.isfinite(e).all() and torch.isfinite(h).all()):
+            raise RuntimeError("field not finite (an order may sit on a Rayleigh point)")
+        return out, e, h, inc

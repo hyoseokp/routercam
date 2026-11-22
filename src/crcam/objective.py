@@ -57,10 +57,11 @@ def expected_de(dec, Hv, H0v, phi, idx):
     return torch.cat([dec.expected(Hv, H0v, phi, idx[k:k + dec.chunk]) for k in range(0, len(idx), dec.chunk)])
 
 
-def cfa_table(dec, H, H0, exposures=EXPOSURES):
-    """Expected color difference of the CFA [exposure, crop] on all crops of dec (H, H0 from TransferModel.cfa)."""
+def cfa_table(dec, H, H0, exposures=EXPOSURES, qe=None):
+    """Expected color difference of the CFA [exposure, crop] on all crops of dec (H, H0 from TransferModel.cfa; qe: what
+    decoder_form multiplies by, default the quantum efficiency of the constants)."""
     with torch.no_grad():
-        Hv, H0v = decoder_form(H, H0, dec.qe, dec.cd == torch.complex64)
+        Hv, H0v = decoder_form(H, H0, dec.qe if qe is None else qe, dec.cd == torch.complex64)
         idx = torch.arange(dec.C, device=dec.dev)
         return torch.stack([expected_de(dec, Hv, H0v, p, idx) for p in exposures])
 
@@ -78,7 +79,7 @@ class _Gain(torch.autograd.Function):
             for j, p in enumerate(obj.exposures):
                 tot = 0.0
                 for k in range(0, len(idx), dec.chunk):
-                    Hv, H0v = decoder_form(Hl, H0l, dec.qe, obj.single)
+                    Hv, H0v = decoder_form(Hl, H0l, obj.qe, obj.single)
                     s = dec.expected(Hv, H0v, p, idx[k:k + dec.chunk]).sum()
                     s.backward()
                     tot += float(s)
@@ -106,10 +107,12 @@ class GainObjective:
     """J at one field point for transfer functions (H, H0) of transfer.TransferModel.
 
     dec: decoder.Decoder on the design crops; cfa: cfa_table() of the CFA at the same field point; floor, k0, d0: the soft
-    penalty of merit(); obj.last holds d at every exposure after a call."""
+    penalty of merit(); qe: what decoder_form multiplies the transfer functions by (default: the quantum efficiency of the
+    constants); obj.last holds d at every exposure after a call."""
 
-    def __init__(self, dec, cfa, exposures=EXPOSURES, floor=0.0, k0=3.0, d0=0.25):
+    def __init__(self, dec, cfa, exposures=EXPOSURES, floor=0.0, k0=3.0, d0=0.25, qe=None):
         self.dec, self.cfa, self.exposures = dec, cfa, tuple(float(p) for p in exposures)
+        self.qe = dec.qe if qe is None else qe
         self.floor, self.k0, self.d0 = floor, k0, d0
         self.single = dec.cd == torch.complex64
         self.last = None
@@ -119,7 +122,7 @@ class GainObjective:
         if H.requires_grad or H0.requires_grad:
             return _Gain.apply(H, H0, self, idx)
         with torch.no_grad():
-            Hv, H0v = decoder_form(H, H0, self.dec.qe, self.single)
+            Hv, H0v = decoder_form(H, H0, self.qe, self.single)
             de = torch.stack([expected_de(self.dec, Hv, H0v, p, idx).mean() for p in self.exposures])
             d = 20.0 * torch.log10(self.cfa[:, idx].mean(1) / de)
             self.last = d.cpu().numpy()

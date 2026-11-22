@@ -7,7 +7,8 @@ Scene     a crop of 128 x 128 samples (half the pixel pitch) at nine wavelengths
 Signals   mean charge of site s in a unit = m0_s + sum over wavelengths and aliases of H_s mu c, with mu = ref phi / 4 photons
           per pixel area and wavelength sample and phi photons per unit cell; H [site, wavelength, F, A] and H0 [site,
           wavelength] in decoder form (decoder_form) include the quantum efficiency.  Shot and read noise, variance
-          max(mean charge, 0) + READ^2.
+          max(mean charge, 0) + READ^2; SensorNoise adds dark current, gain and offset non-uniformity, the full-well
+          capacity and the gain and bit depth of the readout (its defaults add nothing).
 Decoder   linear minimum-mean-square-error estimate of the CIE XYZ image of output pixels (one per photodiode) per lattice
           frequency from the four signals.  Prior: spatial power spectrum S0 / (k^2 + K0^2)^(ALPHA/2) with the spectral
           correlation CL of scene contrast; the mean of the crop is estimated as any other frequency.
@@ -20,6 +21,7 @@ The constants (frequency grid, lens, prior, color matching, quantum efficiency) 
 """
 from __future__ import annotations
 
+import dataclasses
 import math
 
 import numpy as np
@@ -72,20 +74,109 @@ def de00(l1, l2, eps=1e-20):
     return torch.sqrt((dL / SL) ** 2 + (dC / SC) ** 2 + (dH / SH) ** 2 + RT * (dC / SC) * (dH / SH) + eps)
 
 
+@dataclasses.dataclass
+class SensorNoise:
+    """Noise of a photodiode and its readout, charges in electrons.  The defaults are the model of the paper (shot noise and
+    the read noise of crcam.constants); every field is a setting of the sensor that the user chooses.
+
+    read          rms read noise (None: constants READ = 1.5 electrons)
+    dark_current  electrons per second, and exposure_s the integration time in seconds: their product is the mean dark
+                  charge of one exposure, which adds shot noise and is subtracted as the black level
+    prnu          photo-response non-uniformity, relative rms of the gain of a pixel
+    dsnu          dark-signal non-uniformity, rms of the fixed offset of a pixel (electrons)
+    full_well     full-well capacity: the charge (signal plus dark) at which a photodiode saturates
+    adc_gain      electrons per digital number of the readout (None: no quantization), and adc_bits its number of bits:
+                  the readout saturates at 2^adc_bits - 1 digital numbers
+    """
+    read: float | None = None
+    dark_current: float = 0.0
+    exposure_s: float = 0.0
+    prnu: float = 0.0
+    dsnu: float = 0.0
+    full_well: float | None = None
+    adc_gain: float | None = None
+    adc_bits: int | None = None
+
+    @property
+    def dark(self):
+        """Mean dark charge of one exposure (electrons)."""
+        return self.dark_current * self.exposure_s
+
+    @property
+    def saturation(self):
+        """Largest charge (signal plus dark) that is read out, or None."""
+        lim = [self.full_well] if self.full_well is not None else []
+        if self.adc_gain and self.adc_bits:
+            lim.append(self.adc_gain * (2 ** int(self.adc_bits) - 1))
+        return min(lim) if lim else None
+
+    def is_default(self):
+        return (self.read is None and not self.dark and not self.prnu and not self.dsnu and self.saturation is None
+                and not self.adc_gain)
+
+    def clip(self, mean):
+        """Mean signal charge limited by the saturation (the dark charge takes its part of the well)."""
+        sat = self.saturation
+        return mean if sat is None else mean.clamp(max=sat - self.dark)
+
+    def variance(self, mean, read):
+        """Variance of the charge of a photodiode with this mean signal: shot noise of signal and dark charge, read noise,
+        the non-uniformities as noise of a random pixel, quantization.  Saturation is not in it (see clip)."""
+        v = (mean + self.dark).clamp(min=0) + read ** 2
+        if self.prnu:
+            v = v + (self.prnu * mean) ** 2
+        if self.dsnu:
+            v = v + self.dsnu ** 2
+        if self.adc_gain:
+            v = v + self.adc_gain ** 2 / 12.0
+        return v
+
+    def draw(self, mean, read, gen):
+        """One draw of the charge, black level removed, for the mean signal mean [n, 4, N, N]."""
+        sig = mean.clamp(min=0)
+        if self.prnu:
+            sig = sig * (1.0 + self.prnu * torch.randn(sig.shape, generator=gen, device=sig.device, dtype=sig.dtype))
+        q = torch.poisson(sig + self.dark, generator=gen)
+        if self.full_well is not None:
+            q = q.clamp(max=self.full_well)
+        q = q + read * torch.randn(q.shape, generator=gen, device=q.device, dtype=q.dtype)
+        if self.dsnu:
+            q = q + self.dsnu * torch.randn(q.shape, generator=gen, device=q.device, dtype=q.dtype)
+        if self.adc_gain:
+            q = torch.round(q / self.adc_gain)
+            if self.adc_bits:
+                q = q.clamp(max=2 ** int(self.adc_bits) - 1)
+            q = q * self.adc_gain
+        return q - self.dark
+
+
+def sensor_noise(spec):
+    """SensorNoise from None, a SensorNoise, a dict of its fields or a text like "full_well=6000,dark_current=30,
+    exposure_s=0.033,prnu=0.01,dsnu=0.5,read=1.2,adc_gain=0.25,adc_bits=14"."""
+    if spec is None or isinstance(spec, SensorNoise):
+        return spec or SensorNoise()
+    if isinstance(spec, str):
+        spec = dict(kv.split("=") for kv in spec.split(",") if kv)
+    return SensorNoise(**{k: (int(float(v)) if k == "adc_bits" else float(v)) for k, v in spec.items()})
+
+
 class Decoder:
     """Scenes, prior and score for one set of crops.
 
     const: dict of crcam.constants; cubes [crop, 9, 128, 128] photon radiance and white [crop, 9] the mean spectrum of the
-    scene of each crop; single: complex64 instead of complex128; chunk: crops per batch; draws: cubature vectors per pixel."""
+    scene of each crop; single: complex64 instead of complex128; chunk: crops per batch; draws: cubature vectors per pixel;
+    noise: SensorNoise (None: the model of the paper), known to the decoder."""
 
-    def __init__(self, const, cubes, white, device=None, single=False, chunk=24, draws=2):
+    def __init__(self, const, cubes, white, device=None, single=False, chunk=24, draws=2, noise=None):
         Z = const
+        self.noise = sensor_noise(noise)
         self.dev = torch.device(device or ("cuda" if torch.cuda.is_available() else "cpu"))
         self.cd, self.rd = (torch.complex64, torch.float32) if single else (torch.complex128, torch.float64)
 
         def t(a, d=None):
             return torch.as_tensor(np.asarray(a), device=self.dev, dtype=d)
-        self.N, self.NPX, self.READ, self.chunk = int(Z["NCELL"]), int(Z["NPX"]), float(Z["READ"]), chunk
+        self.N, self.NPX, self.chunk = int(Z["NCELL"]), int(Z["NPX"]), chunk
+        self.READ = float(Z["READ"]) if self.noise.read is None else float(self.noise.read)
         N, NPX = self.N, self.NPX
         self.F, self.A = Z["KX"].shape
         self.qe = np.asarray(Z["QE"], float)
@@ -132,17 +223,21 @@ class Decoder:
         T = T.index_add(2, self.lin, coef[:, self.ok].permute(0, 2, 1))
         return (torch.fft.ifft2(torch.fft.ifftshift(T.reshape(n, 3, M, M), dim=(2, 3))).real * M * M).permute(0, 2, 3, 1)
 
+    def signals(self, H, H0, phi, idx):
+        """Noise-free signal coefficients yf [n, 4, F], mean signals m0 [n, 4], mu [n, 9] and G = H mu for the crops idx at phi
+        photons per unit cell."""
+        mu = self.s[idx] * (phi / 4.0)
+        G = H[None] * mu[:, None, :, None, None].to(self.cd)
+        return torch.einsum("cswfa,cwfa->csf", G, self.cq[idx]), mu @ H0.T, mu, G
+
     def parts(self, H, H0, phi, idx):
         """For the crops idx at phi photons per unit cell: the map P [n, F, A, 3, 4] from the signal coefficients of the
         four sites to the coefficients of the estimated XYZ image, the noise-free signal coefficients yf [n, 4, F], the mean
         signals m0 [n, 4] and mu [n, 9]."""
         N, F, A = self.N, self.F, self.A
-        mu = self.s[idx] * (phi / 4.0)
+        yf, m0, mu, G = self.signals(H, H0, phi, idx)
         n = mu.shape[0]
-        G = H[None] * mu[:, None, :, None, None].to(self.cd)
-        yf = torch.einsum("cswfa,cwfa->csf", G, self.cq[idx])
-        m0 = mu @ H0.T
-        nco = (m0 + self.READ ** 2) / N ** 2
+        nco = ((m0 + self.READ ** 2) if self.noise.is_default() else self.noise.variance(m0, self.READ)) / N ** 2
         Gm = G.permute(0, 3, 1, 2, 4).reshape(n, F, 4, 9 * A)
         B = Gm.conj().transpose(2, 3).reshape(n, F, 9, A, 4) * self.V[None, :, None, :, None]
         SG = torch.einsum("vw,cfwas->cfvas", self.CL, B).reshape(n, F, 9 * A, 4)
@@ -161,8 +256,11 @@ class Decoder:
         N = self.N
         P, yf, m0, mu = self.parts(H, H0, phi, idx)
         yr = self.charge(yf, m0)
-        yr = torch.poisson(yr.clamp(min=0), generator=gen) + self.READ * torch.randn(yr.shape, generator=gen, device=self.dev,
-                                                                                   dtype=yr.dtype)
+        if self.noise.is_default():
+            yr = torch.poisson(yr.clamp(min=0), generator=gen) + self.READ * torch.randn(yr.shape, generator=gen,
+                                                                                       device=self.dev, dtype=yr.dtype)
+        else:
+            yr = self.noise.draw(yr, self.READ, gen)
         yn = torch.fft.fftshift(torch.fft.fft2(yr - m0[:, :, None, None]) / N ** 2, dim=(2, 3)).reshape(-1, 4, self.F).to(self.cd)
         Xh = (self.image(torch.einsum("cfaks,csf->cfak", P, yn)) + (mu @ self.CX)[:, None, None, :]) / (phi / 4.0)
         return de00(self.lab_t[idx], lab(Xh.clamp(min=1e-9), self.white[idx][:, None, None, :])).mean((1, 2))
@@ -172,8 +270,16 @@ class Decoder:
         N = self.N
         P, yf, m0, mu = self.parts(H, H0, phi, idx)
         n, q = mu.shape[0], phi / 4.0
+        mc = self.charge(yf, m0)
+        if self.noise.is_default():
+            v = mc.clamp(min=0) + self.READ ** 2
+        else:
+            if self.noise.saturation is not None:               # the mean charge stops at the saturation
+                mc = self.noise.clip(mc)
+                yf = torch.fft.fftshift(torch.fft.fft2(mc - m0[:, :, None, None]) / N ** 2, dim=(2, 3)).reshape(-1, 4, self.F)
+                yf = yf.to(self.cd)
+            v = self.noise.variance(mc, self.READ)
         Xm = (self.image(torch.einsum("cfaks,csf->cfak", P, yf)) + (mu @ self.CX)[:, None, None, :]) / q
-        v = self.charge(yf, m0).clamp(min=0) + self.READ ** 2
         E = torch.einsum("cfaks,rfa->crksf", P, self.PH)
         K = torch.fft.ifft2(torch.fft.ifftshift(E.reshape(n, 4, 3, 4, N, N), dim=(4, 5))).real / q
         vf = torch.fft.fft2(v)[:, None]

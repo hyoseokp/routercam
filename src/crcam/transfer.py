@@ -23,11 +23,20 @@ import math
 import numpy as np
 import torch
 
-from .materials import index
+from .materials import absorption_um, complex_index, index
 from .pupil import pupil_weights
 
 SITES = ("R", "G2", "G1", "B")
 NG = 64                    # samples of the photodiode plane per period and axis
+
+
+def depth_rule(depth_um, edges=(0.0, 0.1, 0.25, 0.5, 1.0, 2.0, 3.0), nodes=4):
+    """Gauss-Legendre nodes and weights on [0, depth_um] (um), dense near the surface where blue light is absorbed."""
+    e = np.unique(np.r_[[x for x in edges if x < depth_um], depth_um])
+    x, w = np.polynomial.legendre.leggauss(nodes)
+    zs = [(a + b) / 2 + (b - a) / 2 * x for a, b in zip(e, e[1:])]
+    ws = [(b - a) / 2 * w for a, b in zip(e, e[1:])]
+    return np.concatenate(zs), np.concatenate(ws)
 
 
 class TransferModel:
@@ -36,9 +45,29 @@ class TransferModel:
     sx, sy, iv, jv: the pupil grid (pupil.pupil_grid) with spacing ds; cra: chief-ray angle (deg); orders: Fourier orders per
     axis; empty_amps: field below the unpatterned stack for every solve (solver.StackSolver.empty_amplitudes); dz: focus
     of the lens relative to the photodiode plane (um, negative above); kx, ky [F, A]: frequencies of the scene model
-    (cycles/um); spacer_um: depth of the photodiode plane below the last layer; period_um: period of the pixel unit."""
+    (cycles/um); spacer_um: depth of the photodiode plane below the last layer; period_um: period of the pixel unit.
 
-    def __init__(self, sx, sy, iv, jv, ds, cra, wavelengths_nm, orders, empty_amps, dz, kx, ky, spacer_um=1.25, period_um=2.0):
+    photodiode: how a photodiode counts light.
+      "plane"   the power that crosses its pixel square in the photodiode plane (SiO2 below the stack); the quantum
+                efficiency 0.9 [1 - exp(-alpha_Si 3 um)] is applied by the decoder (the model of the paper);
+      "column"  silicon below the stack (amps is the field in silicon) with ideal deep-trench isolation: the power that
+                enters the silicon through its pixel square, times 1 - exp(-alpha_Si si_depth_um) (self.qe);
+      "volume"  silicon without isolation: the power absorbed in the silicon column under its pixel square between the
+                surface and si_depth_um, light that crosses into a neighbor counted there (self.qe = 1);
+      "dti"     silicon with deep-trench isolation down to dti_depth_um, the trenches a patterned layer of the stack (amps is
+                the field in the silicon below the trenches): the flux into the pixel square at the silicon surface (aux,
+                from solver.MaterialStackSolver.field_and_surface) minus the flux that leaves it at the trench depth, plus
+                the power absorbed in its column from there to si_depth_um.  Light that passes si_depth_um is lost, or
+                comes back once with back_reflection and is absorbed in the same pixel (no interference with the downward
+                wave: the fringes of a silicon slab average out over wavelength and thickness).
+    For "column", "volume" and "dti" the photodiode plane is the silicon surface (spacer_um = 0, the spacer a layer of the
+    stack).
+
+    weights, phase: intensity weight [n] of each plane wave and the phase [wavelength, n] (radians, a tensor that may carry
+    a gradient) that a real lens adds to it (pupil.LensOptics); by default the weights of the ideal pupil and no phase."""
+
+    def __init__(self, sx, sy, iv, jv, ds, cra, wavelengths_nm, orders, empty_amps, dz, kx, ky, spacer_um=1.25, period_um=2.0,
+                 photodiode="plane", si_depth_um=3.0, dti_depth_um=0.0, back_reflection=0.0, weights=None, phase=None):
         dev = empty_amps.device
         cd, rd = torch.complex128, torch.float64
         self.nd, self.ox = len(sx), int(orders)
@@ -53,9 +82,20 @@ class TransferModel:
         self.quad = {"R": (lo, lo), "G2": (~lo, lo), "G1": (lo, ~lo), "B": (~lo, ~lo)}
         self.site_c = {"R": (0.25 * P, 0.25 * P), "G2": (0.75 * P, 0.25 * P), "G1": (0.25 * P, 0.75 * P),
                        "B": (0.75 * P, 0.75 * P)}
-        self.c4 = math.cos(math.radians(cra)) ** 4
+        w = pupil_weights(sx, sy, cra) if weights is None else np.asarray(weights, float)
+        self.c4 = float(w.sum())                                # relative illumination: cos^4 theta_c for the ideal pupil
+        self.phase = phase
         self.dA = (P / NG) ** 2
-        w = pupil_weights(sx, sy, cra)
+        self.area = P * P
+        if photodiode not in ("plane", "column", "volume", "dti"):
+            raise ValueError("photodiode must be plane, column, volume or dti")
+        self.photodiode = photodiode
+        self.below = si_depth_um - (dti_depth_um if photodiode == "dti" else 0.0)       # silicon without trenches
+        alpha = [absorption_um("Si", w / 1000.0) for w in wavelengths_nm]
+        self.qe = None if photodiode == "plane" else np.array(
+            [1.0 - math.exp(-a_ * si_depth_um) if photodiode == "column" else 1.0 for a_ in alpha])
+        self.back = [back_reflection * (1.0 - math.exp(-a_ * si_depth_um)) for a_ in alpha]
+        zq, wq = depth_rule(max(self.below, 1e-6))
         self.k = []
         for j, wl in enumerate(wavelengths_nm):
             lam = wl / 1000.0
@@ -64,8 +104,9 @@ class TransferModel:
             G = 2 * np.pi / P * J
             kxo = k0 * sx[:, None, None] + G[None, :, None] + 0 * G[None, None, :]
             kyo = k0 * sy[:, None, None] + 0 * G[None, :, None] + G[None, None, :]
-            kz = np.sqrt((ns * k0) ** 2 - kxo ** 2 - kyo ** 2 + 0j)
-            prop = np.real(kz) > 0
+            nm = ns if photodiode == "plane" else complex_index("Si", lam)
+            kz = np.sqrt((nm * k0) ** 2 - kxo ** 2 - kyo ** 2 + 0j)
+            prop = np.real(kz) > 0 if photodiode == "plane" else np.ones(kz.shape, bool)
             kzin = k0 * np.sqrt(1 - sx ** 2 - sy ** 2)
             ph = np.exp(1j * kz * spacer_um) * prop
             ex_ = np.exp(1j * np.outer(G, x))
@@ -100,7 +141,8 @@ class TransferModel:
                                bl=tc(bl), lens=tc(lens), detector=tc(det), ids=torch.as_tensor(np.stack(ids, -1), device=dev),
                                wts=tc(np.stack(wts, -1), rd), fs=fs, nx=tc(np.repeat(nodes, nf), rd),
                                ny=tc(np.tile(nodes, nf), rd),
-                               gx=tc(kx, rd), gy=tc(ky, rd)))
+                               gx=tc(kx, rd), gy=tc(ky, rd), zq=tc(np.exp(1j * kz[None] * zq[:, None, None, None])),
+                               wq=wq * (k0 ** 2) * complex(nm * nm).imag, k0=k0, end=tc(np.exp(1j * kz * self.below))))
 
     def fields(self, amps, j):
         """Field in the photodiode plane at wavelength j, [plane wave, pol, component, x, y], scaled to the power
@@ -118,20 +160,104 @@ class TransferModel:
         tot = (E.abs() ** 2).sum((2, 3, 4)) * self.dA
         return E * torch.sqrt(T / tot)[:, :, None, None, None], T
 
-    def __call__(self, amps, focus="lens", grid=None):
+    def _orders(self, amps, j):
+        """Order amplitudes ex, ey, ez [plane wave, pol, jx, jy] at wavelength j."""
+        nd, nJ, N2, K = self.nd, self.nJ, self.N2, self.k[j]
+        c = amps[j * nd:(j + 1) * nd].to(torch.complex128)
+        ex = c[:, :N2, :].reshape(nd, nJ, nJ, 2).permute(0, 3, 1, 2)
+        ey = c[:, N2:, :].reshape(nd, nJ, nJ, 2).permute(0, 3, 1, 2)
+        ez = -(K["kx"][:, None] * ex + K["ky"][:, None] * ey) / K["kz"][:, None]
+        return ex, ey, ez
+
+    def _synth(self, comps, ph, K):
+        """Fields on the 64 x 64 grid from order amplitudes, [plane wave, pol, component, x, y]."""
+        return torch.stack([torch.einsum("npjl,jx,ly->npxy", c * ph[:, None], K["Ex"], K["Ex"]) * K["bl"][:, None]
+                            for c in comps], 2)
+
+    def _site(self, F, b):
+        mx, my = self.quad[b]
+        return F[:, :, :, mx][:, :, :, :, my].reshape(F.shape[0], F.shape[1], F.shape[2], -1)
+
+    def _flux(self, ex, ey, hx, hy, K):
+        """{site: [pol, n, n']} flux through the pixel squares, 1/2 (E_n x H_n'^* + c.c.) . z, over the incident flux."""
+        one = torch.ones_like(K["kz"])
+        E, Hd = self._synth((ex, ey), one, K), self._synth((hx, hy), one, K)
+        norm = 1.0 / (torch.sqrt(K["kzin"][:, None] * K["kzin"][None, :]) * self.area)
+        out = {}
+        for b in SITES:
+            Eb, Hb = self._site(E, b), self._site(Hd, b)
+            B = (torch.einsum("npk,mpk->pnm", Eb[:, :, 0], Hb[:, :, 1].conj())
+                 - torch.einsum("npk,mpk->pnm", Eb[:, :, 1], Hb[:, :, 0].conj())) * self.dA
+            out[b] = (B + B.conj().transpose(1, 2)) / 2 * norm[None]
+        return out
+
+    def _down(self, ex, ey, ez, K):
+        """Tangential H of the downward waves in silicon (units with w mu0 = 1) and their flux through the pixel squares."""
+        kx, ky, kz = K["kx"][:, None], K["ky"][:, None], K["kz"][:, None]
+        return self._flux(ex, ey, ky * ez - kz * ey, kz * ex - kx * ez, K)
+
+    def _volume(self, ex, ey, ez, K):
+        """{site: [pol, n, n']} power absorbed in the silicon column under each pixel square over the depth of the rule,
+        k0^2 Im(eps) E_n . E_n'^*, over the incident flux."""
+        norm = 1.0 / (torch.sqrt(K["kzin"][:, None] * K["kzin"][None, :]) * self.area)
+        out = {b: 0.0 for b in SITES}
+        for q in range(K["zq"].shape[0]):
+            E = self._synth((ex, ey, ez), K["zq"][q], K)
+            for b in SITES:
+                Eb = self._site(E, b).reshape(self.nd, 2, -1)
+                out[b] = out[b] + float(K["wq"][q]) * torch.einsum("npk,mpk->pnm", Eb, Eb.conj()) * self.dA * norm[None]
+        return out
+
+    def overlaps(self, amps, j, aux=None):
+        """Share of the light on the unit cell that site b counts, for every pair of plane waves, {site: O [pol, n, n']}, at
+        wavelength j, and the transmission T [plane wave, pol] (plane: into the substrate; column: into the silicon;
+        volume, dti: absorbed in the silicon).  aux: for "dti", (E orders, H orders, incident flux) at the silicon surface."""
+        K = self.k[j]
+        out = {}
+        if self.photodiode == "plane":
+            E, T = self.fields(amps, j)
+            for b in SITES:
+                Eb = self._site(E, b).reshape(self.nd, 2, -1)
+                out[b] = torch.einsum("npk,mpk->pnm", Eb, Eb.conj()) * self.dA
+            return out, T
+        ex, ey, ez = self._orders(amps, j)
+        if self.photodiode == "column":
+            out = self._down(ex, ey, ez, K)
+        elif self.photodiode == "volume":
+            out = self._volume(ex, ey, ez, K)
+        else:
+            nd, nJ, N2 = self.nd, self.nJ, self.N2
+            e0, h0 = (a[j * nd:(j + 1) * nd].to(torch.complex128) for a in aux[:2])
+
+            def split(c):
+                x = c[:, :N2, :].reshape(nd, nJ, nJ, 2).permute(0, 3, 1, 2)
+                return x, c[:, N2:, :].reshape(nd, nJ, nJ, 2).permute(0, 3, 1, 2)
+            (sx_, sy_), (hx, hy) = split(e0), split(h0)
+            surf = self._flux(sx_, sy_, K["k0"] * hx, K["k0"] * hy, K)
+            left = self._down(ex, ey, ez, K)                    # leaves the trench region downward
+            vol = self._volume(ex, ey, ez, K) if self.below > 1e-6 else {b: 0.0 for b in SITES}
+            if self.back[j]:
+                end = K["end"][:, None]
+                lost = self._down(ex * end, ey * end, ez * end, K) if self.below > 1e-6 else left
+            for b in SITES:
+                out[b] = surf[b] - left[b] + vol[b] + (self.back[j] * lost[b] if self.back[j] else 0.0)
+        T = sum(torch.diagonal(out[b], dim1=1, dim2=2).real for b in SITES).T
+        return out, T
+
+    def __call__(self, amps, focus="lens", grid=None, aux=None):
         """H [site, wavelength, F, A] and H0 [site, wavelength] (complex128) and the transmission T [wavelength, plane wave,
         pol] for the field amps [solve, 2N, 2].  focus "lens": the lens of the camera (dz); "detector": the lens focused on
-        the photodiode plane, as for the CFA.  grid: a dict that receives H on the difference grid per (wavelength, site)."""
+        the photodiode plane, as for the CFA.  grid: a dict that receives H on the difference grid per (wavelength, site).
+        aux: the fields at the silicon surface for photodiode "dti" (see overlaps)."""
         Hs, H0s, Ts = [], [], []
         for j, K in enumerate(self.k):
-            E, T = self.fields(amps, j)
+            Os, T = self.overlaps(amps, j, aux)
             cv = K[focus]
+            if self.phase is not None:
+                cv = cv * torch.exp(1j * self.phase[j].to(cv.device))[None, :]
             Hb, H0b = [], []
             for b in SITES:
-                mx, my = self.quad[b]
-                Eb = E[:, :, :, mx][:, :, :, :, my].reshape(self.nd, 2, -1)
-                O = torch.einsum("npk,mpk->pnm", Eb, Eb.conj()) * self.dA
-                Mn = ((cv[:, :, None] * O * cv.conj()[:, None, :]).sum(0) / 2).reshape(-1)
+                Mn = ((cv[:, :, None] * Os[b] * cv.conj()[:, None, :]).sum(0) / 2).reshape(-1)
                 H = torch.zeros(self.nf * self.nf, dtype=Mn.dtype, device=Mn.device).index_add(0, self.didx, Mn)
                 if grid is not None:
                     grid[(j, b)] = H.detach().reshape(self.nf, self.nf).cpu().numpy()

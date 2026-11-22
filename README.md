@@ -101,7 +101,7 @@ print(gain.summarize(test, curve)["gain"])
 
 | Part | Module | What it computes |
 |---|---|---|
-| Materials | `materials` | tabulated, lossless indices of SiN and SiO2, 400 to 700 nm |
+| Materials | `materials` | tabulated indices of SiN and SiO2 (lossless) and of silicon (n and k), 400 to 700 nm |
 | Pupil | `pupil` | plane waves on a square grid of direction sines inside the pupil of an off-axis stop (extent compressed by cos^3 theta_c along the tilt and cos theta_c across it), weights proportional to 1/cos theta_n times cos^4 theta_c; design and test field points |
 | Stack | `solver` | field below the stack for every plane wave, wavelength and both polarizations (spectra-rcwa, 17 x 17 orders by default) |
 | Transfer functions | `transfer` | H_b(f, lambda) of each photodiode from the overlaps of the fields of all pairs of plane waves inside its pixel square, with the lens phase of the unpatterned stack; the CFA from the unpatterned stack with the lens focused on the photodiode plane |
@@ -112,6 +112,70 @@ print(gain.summarize(test, curve)["gain"])
 | Design | `design` | Adam on densities and shift coefficients, beta raised when the objective stops rising, two field points per step |
 | Test | `evaluate` | thresholded pattern, shift rounded to the grid, five rings or the sensor map, router and CFA |
 | Gain | `gain` | exposure gain by linear interpolation of log(phi) against dE on the CFA curve, ring weights, sensor-map curves |
+| Pixel | `stacks` | a back-illuminated pixel as a stack of materials: microlenses, router, dye filters with a grid, spacer, anti-reflection layer, silicon with trenches |
+| Lens | `lens` | sequential ray tracing of a lens prescription: pupil, chief ray and optical path difference at a field point |
+| Processing | `isp` | raw mosaic, Malvar-He-Cutler demosaicing, white balance, 3 x 3 color correction matrix |
+| Image metrics | `metrics` | ColorChecker CIEDE2000 after color correction, luminance SNR and SNR10, slanted-edge SFR and MTF50 |
+
+## Beyond the model of the paper
+
+The defaults reproduce the paper. The options below replace one assumption each, in the test (`evaluate`, `crcam evaluate`)
+and, where noted, in the design (`DesignConfig`).
+
+**Pixel architecture** (`crcam.stacks.Pixel`). A back-illuminated pixel is built from parts, any of which can be left out:
+microlenses, the multilayer router, dye color filters with an isolation grid, a spacer, an anti-reflection layer and
+silicon with deep-trench isolation. One description gives a conventional color-filter pixel, a router alone on silicon, or
+a router above color filters.
+
+```python
+from crcam.stacks import Pixel
+from crcam.evaluate import evaluate
+
+router_pixel = Pixel(spacer_um=1.25, dti_depth_um=3.0, dti_width_um=0.1)             # router | spacer | ARC | Si with trenches
+cfa_pixel = Pixel(microlens=True, filters=filters, grid_width_um=0.1, grid_index=1.25,  # microlens | filters + grid | ARC | Si
+                  dti_depth_um=3.0)
+test = evaluate(mask, a, [0.25] * 16, "data/test_crops.npz", "data/cfa.csv", photodiode="dti", cfa_model="stack",
+                pixel=router_pixel, cfa_pixel=cfa_pixel)
+```
+
+* Microlens: spherical, one per pixel or per sub-pixel (`ml_pitch_um`), cut into layers. Filters: a dye layer whose
+  absorption alone gives the filter curve divided by `other_losses` (0.85), since the reflections are now computed. Grid
+  between the filters: `grid_index` about 1.25 for a low-index dielectric, 1.0 for an air gap, complex for a metal.
+  Microlenses and filters move toward the optical axis with the chief ray by their height times tan(theta_0).
+* Trenches: `dti_depth_um` up to the full silicon depth, `dti_width_um`, on the pixel lattice or, with `dti_pitch_um` (and
+  `ml_pitch_um`) at half the pixel pitch, 2 x 2 sub-pixels under one filter that are read out together.
+* `photodiode` selects how the silicon counts light. `"column"`: the flux into the silicon through the pixel square times
+  1 - exp(-alpha d), ideal isolation. `"volume"`: the absorbed power k0^2 Im(eps) |E|^2 in the column under the pixel, no
+  isolation. `"dti"`: the trenches are a patterned layer of the stack; a pixel absorbs the flux through its square at the
+  silicon surface minus the flux that leaves it at the trench depth, plus the volume absorption below the trenches.
+  Silicon is n and k of Green (2008); light that passes `si_depth_um` is lost or returns once with `back_reflection`.
+* The design takes `photodiode="column"` or `"volume"` and the layers of `pixel` under the router (spacer, filters, grid,
+  anti-reflection layer) as fixed layers that the gradient passes through; `"dti"` is for the test.
+
+**Sensor noise** (`crcam.decoder.SensorNoise`; `noise=` in `evaluate` and `DesignConfig`, `--noise` on the command line).
+Every value is a setting of the sensor: `read` (electrons rms), `dark_current` (electrons per second) with `exposure_s`,
+`prnu` (relative), `dsnu` (electrons rms), `full_well` (electrons), `adc_gain` (electrons per digital number) and
+`adc_bits`. The decoder knows the noise; saturation limits the mean charge in the objective as well.
+
+**A real lens** (`crcam.lens`, `crcam.pupil.LensOptics`; `lens=` and `half_diagonal_mm=` in `DesignConfig`, `--lens` on the
+command line). A lens prescription (spherical and even-asphere surfaces, glasses by index and Abbe number, a stop, clear
+apertures) is traced for every field point. The pupil seen from the pixel (with vignetting), the chief-ray angle and the
+optical path difference of every plane wave at every wavelength replace the ideal pupil: the plane waves keep their
+uniform grid of direction sines, their weights follow from the pupil area, and each gets the phase 2 pi OPD / lambda.
+With `lens_lr > 0` the design updates the lens variables (`lens_variables`: curvatures, thicknesses, conics, aspheres)
+together with the router.
+
+**Processing and metrics as sensor teams report them** (`crcam.isp`, `crcam.metrics`, `crcam metrics`). Each sensor gets
+its own white balance (from the gray patch) and color correction matrix (from the noise-free ColorChecker, white kept
+neutral). The metrics are the CIEDE2000 of the 24 patch colors and per pixel, the luminance SNR of an 18 % gray patch and
+the exposure where it is 10, and the slanted-edge SFR (ISO 12233) with MTF50. The ColorChecker reflectances are
+third-party data: give them as a CSV (wavelength_nm and 24 columns).
+
+```bash
+crcam evaluate best_binary.npz test.json --crops data/test_crops.npz --filters data/cfa.csv --photodiode dti \
+      --cfa-model stack --pixel router_pixel.json --cfa-pixel cfa_pixel.json --noise full_well=6000,prnu=0.01 --keep-transfer tf
+crcam metrics tf/H_router_0.npz tf/H_cfa_0.npz --chart data/colorchecker.csv --noise full_well=6000,adc_gain=0.25,adc_bits=14
+```
 
 ## Conventions
 
@@ -141,8 +205,10 @@ pytest
 ```
 
 The tests need no data (the scenes are synthetic). They compare the package with reference values computed by the code
-that produced the results of the paper, on small cases (two layers, few plane waves and orders), and check the pieces separately: pupil sampling, transfer functions,
-decoder and score, objective and its gradient, pattern operations and the exposure gain. On some Windows builds of PyTorch
+that produced the results of the paper, on small cases (two layers, few plane waves and orders), and check the pieces
+separately: pupil sampling, transfer functions, decoder and score, objective and its gradient, pattern operations and the
+exposure gain. The silicon photodiodes are checked against thin-film optics at normal incidence, and the slanted-edge SFR
+against the response of an ideal pixel aperture. On some Windows builds of PyTorch
 the batched complex inverse on the CPU fails with more than one intra-op thread; the tests use one thread.
 
 ## License

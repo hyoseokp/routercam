@@ -1,8 +1,9 @@
-"""Command line: crcam design | evaluate | gain.
+"""Command line: crcam design | evaluate | gain | metrics.
 
   crcam design CONFIG.json OUT_DIR [--init START.npz | --init 0.5] [--device cpu]
   crcam evaluate DESIGN.npz OUT.json --crops TEST.npz --filters CFA.csv [--layers 0.25x16] [--map] [--ladder] [--cfa-only]
   crcam gain DESIGN_TEST.json CFA_CURVE.json
+  crcam metrics H_router_0.npz H_cfa_0.npz --chart CHART.csv [--noise full_well=6000,prnu=0.01,adc_gain=0.25,adc_bits=14]
 """
 from __future__ import annotations
 
@@ -11,6 +12,11 @@ import json
 import sys
 
 import numpy as np
+
+
+NOISE_HELP = ("sensor noise as key=value pairs: read (e- rms), dark_current (e-/s), exposure_s (s), prnu (relative), "
+              "dsnu (e- rms), full_well (e-), adc_gain (e-/DN), adc_bits; "
+              "e.g. full_well=6000,prnu=0.01,adc_gain=0.25,adc_bits=14")
 
 
 def _layers(text):
@@ -42,10 +48,26 @@ def main(argv=None):
     e.add_argument("--cfa-only", action="store_true", help="score the CFA alone (with --ladder: the CFA curve)")
     e.add_argument("--on-filters", action="store_true", help="also score the router behind the CFA filters")
     e.add_argument("--seeds", type=int, default=2, help="noise draws per field point and exposure")
+    e.add_argument("--photodiode", default="plane", choices=("plane", "column", "volume", "dti"),
+                   help="plane: the model of the paper; silicon: column (ideal isolation), volume (none), "
+                        "dti (the trenches of --pixel)")
+    e.add_argument("--cfa-model", default="ideal", choices=("ideal", "stack"),
+                   help="ideal: the CFA of the paper; stack: microlens, dye filters and spacer solved like the router")
+    e.add_argument("--pixel", default=None, help="JSON with fields of crcam.stacks.Pixel for the pixel under the router")
+    e.add_argument("--cfa-pixel", default=None, help="JSON with fields of crcam.stacks.Pixel for the CFA pixel")
+    e.add_argument("--lens", default=None, help="JSON prescription of a lens (crcam.lens) instead of the ideal pupil")
+    e.add_argument("--half-diagonal", type=float, default=0.0, help="half diagonal of the sensor behind --lens, mm")
+    e.add_argument("--keep-transfer", default=None, help="folder that receives the transfer functions in decoder form")
+    e.add_argument("--noise", default="", help=NOISE_HELP)
     e.add_argument("--device", default=None)
     g = sub.add_parser("gain", help="exposure gains of a test against the CFA curve")
     g.add_argument("test", help="JSON written by crcam evaluate for the design")
     g.add_argument("curve", help="JSON written by crcam evaluate --ladder --cfa-only")
+    m = sub.add_parser("metrics", help="chart color accuracy, luminance SNR, SNR10 and MTF50 of saved transfer functions")
+    m.add_argument("sensors", nargs="+", help="npz files with H and H0 in decoder form (crcam evaluate --keep-transfer)")
+    m.add_argument("--chart", required=True, help="CSV of the 24 ColorChecker reflectances (wavelength_nm, 24 columns)")
+    m.add_argument("--noise", default="", help=NOISE_HELP)
+    m.add_argument("--exposures", default="160,2560", help="exposures of the chart, photons per unit cell")
     args = ap.parse_args(argv)
 
     if args.cmd == "design":
@@ -61,13 +83,30 @@ def main(argv=None):
         z = np.load(args.design)
         if "mask" not in z.files:
             sys.exit("evaluate takes best_binary.npz of a design run (mask [L, N, N] and a [L])")
+        from .filters import load_filters
+        from .stacks import Pixel
+
+        def pixel(path, **default):
+            if path is None:
+                return None
+            d = {**default, **json.load(open(path, encoding="utf8"))}
+            if isinstance(d.get("filters"), str):
+                d["filters"] = load_filters(d["filters"])
+            return Pixel(**d)
+        optics = None
+        if args.lens:
+            from .lens import Lens
+            from .pupil import LensOptics
+            optics = LensOptics(Lens.from_json(args.lens), args.half_diagonal)
         fields = G.map_points() if args.map else RINGS
         weights = [1.0] * len(fields) if args.map else G.RING_W
         exposures = G.CFA_EXPOSURES if args.ladder else G.EXPOSURES
         res = evaluate(z["mask"], z["a"], _layers(args.layers), args.crops, args.filters, fields=fields, weights=weights,
                        exposures=exposures, spacer_um=args.spacer, period_um=args.period, seeds=args.seeds,
-                       cfa_only=args.cfa_only,
-                       filters_on_router=args.on_filters, skip_failed=args.map, device=args.device)
+                       cfa_only=args.cfa_only, filters_on_router=args.on_filters, skip_failed=args.map, device=args.device,
+                       photodiode=args.photodiode, cfa_model=args.cfa_model, keep_transfer=args.keep_transfer,
+                       noise=args.noise or None, pixel=pixel(args.pixel, spacer_um=args.spacer),
+                       cfa_pixel=pixel(args.cfa_pixel, microlens=True, filters=args.filters), optics=optics)
         with open(args.out, "w", encoding="utf8") as fh:
             json.dump(res, fh)
         print({k: np.round(v, 3).tolist() for k, v in res.items() if k.startswith("de_") or k == "gain_db"})
@@ -80,6 +119,21 @@ def main(argv=None):
         print("gain            " + " ".join(f"{v:8.2f}" for v in s["gain"]) + f"  {s['gain_mean']:6.2f}")
         for c, r in zip(G.RING_CRA, s["ring_gain"]):
             print(f"gain {c:5.1f} deg  " + " ".join(f"{v:8.2f}" for v in r))
+    elif args.cmd == "metrics":
+        import torch
+        from .constants import load as load_constants
+        from .decoder import sensor_noise
+        from .metrics import Camera, load_chart
+        chart = load_chart(args.chart)
+        noise = sensor_noise(args.noise or None)
+        phis = [float(v) for v in args.exposures.split(",")]
+        print("sensor" + "".join(f"  dE00 patch@{p:g}  dE00 pixel@{p:g}" for p in phis) + "  YSNR@40 dB  SNR10  MTF50")
+        for f in args.sensors:
+            z = np.load(f)
+            cam = Camera(load_constants(1.0), torch.as_tensor(z["H"]), torch.as_tensor(z["H0"]), noise).calibrate(chart)
+            de = [cam.chart_de(chart, p) for p in phis]
+            print(f + "".join(f"  {a:14.2f}  {b:14.2f}" for a, b in de) +
+                  f"  {20 * np.log10(cam.ysnr([40.0])[0]):10.2f}  {cam.snr10():5.1f}  {cam.edge_sfr()[2]:5.3f}")
     return 0
 
 

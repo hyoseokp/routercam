@@ -69,3 +69,61 @@ def strata(points, split=9.0):
     """Indices of the points with chief-ray angle <= split and of the others: each design step takes one from each."""
     n = sum(p[0] <= split for p in points)
     return [np.arange(n), np.arange(n, len(points))]
+
+
+class PupilSample:
+    """Plane waves of the pupil at one field point: direction sines sx, sy and grid offsets iv, jv on the grid of spacing
+    ds; cra, az (deg) of the chief ray; weights [n] (intensity, relative illumination included); phase (None, or radians
+    [wavelength, n] that the lens adds to each plane wave: aberrations, a torch tensor that may carry a gradient)."""
+
+    def __init__(self, sx, sy, iv, jv, ds, cra, az, weights, phase=None):
+        self.sx, self.sy, self.iv, self.jv, self.ds, self.cra, self.az = sx, sy, iv, jv, ds, cra, az
+        self.weights, self.phase = weights, phase
+
+
+class IdealOptics:
+    """The lens of the paper: no aberration, a plane stop of numerical aperture na seen off axis.  A field point is
+    (chief-ray angle, azimuth) in degrees."""
+
+    def __init__(self, na=NA):
+        self.na = na
+
+    def sample(self, point, ds, wavelengths_nm=None):
+        sx, sy, iv, jv = pupil_grid(point[0], point[1], ds, self.na)
+        return PupilSample(sx, sy, iv, jv, ds, point[0], point[1], pupil_weights(sx, sy, point[0]))
+
+
+class LensOptics:
+    """A real lens (crcam.lens.Lens, or lens.ideal_lens) in front of a sensor of half diagonal half_diagonal_mm.
+
+    A field point is given as for IdealOptics, (nominal chief-ray angle, azimuth), and placed at the image height
+    half_diagonal_mm tan(nominal) / tan(cra_corner), the image height of a sensor whose chief-ray angle is cra_corner at the
+    corner; the chief-ray angle that the pixel sees is then that of the lens.  Weights: uniform radiance over the pupil in
+    direction-sine space, normalized to unit sum on the axis, so that the relative illumination follows from the pupil
+    area.  Phase: 2 pi OPD / lambda of each plane wave."""
+
+    def __init__(self, lens, half_diagonal_mm, cra_corner=25.0, wl_ref_um=0.54, rays=33):
+        self.lens, self.half, self.corner, self.wl_ref, self.rays = lens, half_diagonal_mm, cra_corner, wl_ref_um, rays
+        self.axis_area = None
+
+    def sample(self, point, ds, wavelengths_nm):
+        import torch
+        wl = [w / 1000.0 for w in wavelengths_nm]
+        if self.axis_area is None:
+            self.axis_area = float(self.lens.field(0.0, wl, self.wl_ref, self.rays).area)
+        h = self.half * math.tan(math.radians(point[0])) / math.tan(math.radians(self.corner))
+        fp = self.lens.field(h, wl, self.wl_ref, self.rays)
+        az = point[1]
+        cx = float(fp.chief[0]) * math.cos(math.radians(az))
+        cy = float(fp.chief[0]) * math.sin(math.radians(az))
+        k = int(math.ceil(float(fp.extent) / ds)) + 1
+        g = ds * np.arange(-k, k + 1)
+        gx, gy = np.meshgrid(g, g, indexing="ij")
+        inside, opd, weight = fp.sample(gx.ravel() + cx, gy.ravel() + cy, az)
+        sel = np.asarray(inside.detach().cpu(), bool)
+        keep = torch.as_tensor(np.flatnonzero(sel))
+        iv, jv = np.divmod(np.flatnonzero(sel), 2 * k + 1)
+        w = weight[keep].detach().cpu().numpy() * ds * ds / self.axis_area
+        phase = 2.0 * math.pi * opd[:, keep] / torch.as_tensor(wl, dtype=opd.dtype)[:, None]
+        return PupilSample(gx.ravel()[sel] + cx, gy.ravel()[sel] + cy, iv - iv.min(), jv - jv.min(), ds, float(fp.cra_deg), az,
+                           w, phase)

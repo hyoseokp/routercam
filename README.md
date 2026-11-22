@@ -133,7 +133,8 @@ crcam gui --lens triplet                                # an empty stack behind 
 
 ![A design run followed in crcam gui: objective, gain by exposure, shift coefficients and beta against the step](docs/gui_run.png)
 
-The 3D views use three.js, which the page loads from a CDN, so the browser needs network access the first time.
+The 3D views use three.js, which the page loads from a CDN, so the browser needs network access the first time. Solve
+runs on the CPU with one thread unless `--threads` or the device menu of the ribbon says otherwise.
 
 ## Model
 

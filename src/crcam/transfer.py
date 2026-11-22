@@ -244,6 +244,24 @@ class TransferModel:
         T = sum(torch.diagonal(out[b], dim1=1, dim2=2).real for b in SITES).T
         return out, T
 
+    def intensity(self, amps, j, T, aux=None):
+        """|E|^2 of every plane wave on the 64 x 64 grid at wavelength j, [plane wave, x, y], mean of the two incident
+        polarizations: in the photodiode plane ("plane"), just below the silicon surface ("column", "volume") or, for
+        "dti", of the tangential field at the silicon surface (aux).  T [plane wave, pol] is the transmission that
+        overlaps() returns; each map is scaled so that its mean over the unit cell is the share of the light of its
+        plane wave that the four sites count."""
+        K = self.k[j]
+        if self.photodiode == "dti":
+            nd, nJ, N2 = self.nd, self.nJ, self.N2
+            c = aux[0][j * nd:(j + 1) * nd].to(torch.complex128)
+            comps = (c[:, :N2, :].reshape(nd, nJ, nJ, 2).permute(0, 3, 1, 2),
+                     c[:, N2:, :].reshape(nd, nJ, nJ, 2).permute(0, 3, 1, 2))
+        else:
+            comps = self._orders(amps, j)
+        ph = K["ph"] if self.photodiode == "plane" else torch.ones_like(K["kz"])
+        I = (self._synth(comps, ph, K).abs() ** 2).sum(2)
+        return (I / I.mean((2, 3), keepdim=True).clamp(min=1e-300) * T[:, :, None, None]).mean(1)
+
     def __call__(self, amps, focus="lens", grid=None, aux=None):
         """H [site, wavelength, F, A] and H0 [site, wavelength] (complex128) and the transmission T [wavelength, plane wave,
         pol] for the field amps [solve, 2N, 2].  focus "lens": the lens of the camera (dz); "detector": the lens focused on

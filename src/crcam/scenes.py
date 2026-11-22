@@ -149,6 +149,33 @@ def prepare_cave(root, out_path, seed=0):
     _save(out_path, names, cubes, whites, [2] * len(names))
 
 
+def synthetic_crops(n, seed=0, contrast=0.5):
+    """n crops [n, 9, 128, 128] of photon radiance that need no database: a few smooth spectra mixed by smooth random
+    log-normal maps (contrast 0.5 gives a standard deviation of log luminance of about 0.3, as in the Harvard crops), and
+    the white of each "scene" [n, 9]."""
+    rng = np.random.default_rng(seed)
+    k = np.fft.fftfreq(NPX)
+    kr = np.hypot(k[:, None], k[None, :])
+    lp = 1.0 / (1.0 + (kr / 0.03) ** 2)
+    cubes, whites = [], []
+    for _ in range(n):
+        peaks, widths = rng.uniform(420, 670, 3), rng.uniform(40, 120, 3)
+        basis = np.stack([np.exp(-0.5 * ((WL - c) / w) ** 2) + 0.2 for c, w in zip(peaks, widths)])
+        maps = np.stack([np.real(np.fft.ifft2(np.fft.fft2(rng.standard_normal((NPX, NPX))) * lp)) for _ in range(3)])
+        maps = np.exp(contrast * maps / maps.std())
+        cube = np.einsum("bw,byx->wyx", basis, maps) * WL[:, None, None]
+        cubes.append(cube)
+        whites.append(cube.mean((1, 2)) * rng.uniform(0.8, 1.2, 9))
+    return np.array(cubes, np.float32), np.array(whites, np.float32)
+
+
+def write_synthetic(path, n, seed=0):
+    """Write n synthetic crops as a file that load_crops reads; returns path."""
+    cubes, white = synthetic_crops(n, seed)
+    _save(path, [f"s{i}" for i in range(n)], cubes, white, np.zeros(n, int))
+    return path
+
+
 def load_crops(path):
     """Crops of a file written by prepare_harvard or prepare_cave: cubes [crop, 9, 128, 128] float32 photon
     radiance, white [crop, 9] float32, names (list of str), kind [crop] int (-1 where the file has none)."""

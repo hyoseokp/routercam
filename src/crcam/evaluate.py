@@ -80,15 +80,22 @@ def solve_sensor(pr, chunk=None):
     return pr.solver.field(pr.layers, chunk), None
 
 
+def sensor_model(pr, empty, const):
+    """Transfer model (transfer.TransferModel) of a sensor_problem; empty: the field of the reference stack,
+    pr.ref_solver.field(pr.ref_layers)."""
+    ps, px = pr.ps, pr.pixel
+    orders = (int(round(np.sqrt(empty.shape[1] // 2))) - 1) // 2
+    return TransferModel(ps.sx, ps.sy, ps.iv, ps.jv, ps.ds, ps.cra, pr.solver.wavelengths_nm, orders, empty, pr.dz,
+                         const["KX"], const["KY"], 0.0, pr.period_um, photodiode=pr.mode, si_depth_um=px.si_depth_um,
+                         dti_depth_um=px.dti_depth_um, back_reflection=px.back_reflection, weights=ps.weights,
+                         phase=ps.phase)
+
+
 def sensor_transfer(pr, amps, empty, const, aux=None):
     """(H, H0, qe, T) of a sensor_problem from its fields (amps, aux of solve_sensor; empty: the field of the reference
-    stack, pr.ref_solver.field(pr.ref_layers)).  qe is what decoder_form multiplies by: the quantum efficiency of the paper
-    for "plane", 1 - exp(-alpha d) for "column", 1 for "volume" and "dti"."""
-    ps, px = pr.ps, pr.pixel
-    orders = (int(round(np.sqrt(amps.shape[1] // 2))) - 1) // 2
-    tm = TransferModel(ps.sx, ps.sy, ps.iv, ps.jv, ps.ds, ps.cra, pr.solver.wavelengths_nm, orders, empty, pr.dz, const["KX"],
-                       const["KY"], 0.0, pr.period_um, photodiode=pr.mode, si_depth_um=px.si_depth_um,
-                       dti_depth_um=px.dti_depth_um, back_reflection=px.back_reflection, weights=ps.weights, phase=ps.phase)
+    stack).  qe is what decoder_form multiplies by: the quantum efficiency of the paper for "plane", 1 - exp(-alpha d) for
+    "column", 1 for "volume" and "dti"."""
+    tm = sensor_model(pr, empty, const)
     H, H0, T = tm(amps, "lens", aux=aux)
     return H, H0, (const["QE"] if tm.qe is None else tm.qe), T
 

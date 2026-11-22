@@ -34,6 +34,8 @@ class Pixel:
                      absorbs filters / other_losses; the reflections that other_losses stood for are solved
     grid_width_um    isolation grid between the filters (0: none), of index grid_index: about 1.25 for a low-index
                      dielectric, 1.0 for an air gap, complex for a metal
+    gap_um           SiO2 between a router and the filters below it: with the focal distance here and a thin spacer_um
+                     the filters sit on the photodiodes, where the router has sorted the light
     spacer_um        SiO2 between the optics and the anti-reflection layer; for a router this is its focal distance
     arc              (index, thickness) of the anti-reflection layer on the silicon (None: bare silicon)
     dti_depth_um     depth of the trenches in the silicon (0: none; si_depth_um: full depth), of width dti_width_um and
@@ -58,6 +60,7 @@ class Pixel:
     grid_width_um: float = 0.0
     grid_index: complex = 1.25
     grid_pitch_um: float | None = None
+    gap_um: float = 0.0
     spacer_um: float = 0.2
     arc: tuple | None = ARC
     dti_depth_um: float = 0.0
@@ -122,48 +125,62 @@ def build(pixel, grid=128, period_um=2.0, router=None, t=(0.0, 0.0), silicon=Tru
     (pupil.shift_tangent), layer j of the router moved by -a_j t and the microlenses and filters by their height;
     silicon: False leaves out the anti-reflection layer and the trenches (SiO2 below, the model of the paper).
     Returns a namespace with materials, layers, probe (index of the layer whose bottom is the silicon surface, or None),
-    height (um of the stack above the silicon, anti-reflection layer included) and top (um, the same without microlenses)."""
+    height (um of the stack above the silicon, anti-reflection layer included), top (um, the same without microlenses)
+    names (one per material: "SiO2", "polymer", "air", "SiN", "dye R", ..., "grid", "ARC", "Si", "trench") and kinds (one
+    per layer: "microlens", "overcoat", "router", "filters", "spacer", "arc", "trenches")."""
     px = period_um / grid
-    mats, layers, moves = [permittivity("SiO2")], [], []
+    mats, names, layers, moves, kinds = [permittivity("SiO2")], ["SiO2"], [], [], []
 
-    def add(material):
+    def add(material, name):
         mats.append(_eps(material))
+        names.append(name)
         return len(mats) - 1
 
     def roll(m, a):
         return torch.roll(m, (int(round(-a * t[0] / px)), int(round(-a * t[1] / px))), dims=(0, 1))
 
     if pixel.microlens:
-        poly = add(pixel.poly_index)
-        air = add(1.0)
+        poly = add(pixel.poly_index, "polymer")
+        air = add(1.0, "air")
         for m in microlens_maps(grid, period_um, pixel.ml_height_um, pixel.ml_radius_um, pixel.ml_steps, pixel.ml_pitch_um):
             layers.append((torch.where(m > 0.5, float(poly), float(air)), pixel.ml_height_um / pixel.ml_steps))
             moves.append(True)
+            kinds.append("microlens")
         layers.append((poly, pixel.overcoat_um))
         moves.append(False)
+        kinds.append("overcoat")
     n_top = len(layers)
     if router is not None:
         mask, th, a = router
-        sin = add(permittivity("SiN"))
+        sin = add(permittivity("SiN"), "SiN")
         for j in range(len(th)):
             m = torch.as_tensor(np.asarray(mask[j]), dtype=torch.float32)
             layers.append((torch.where(roll(m, float(a[j])) > 0.5, float(sin), 0.0), float(th[j])))
             moves.append(False)
+            kinds.append("router")
     if pixel.filters is not None:
-        labels = [add(dye(pixel.filters[c], pixel.cf_um, pixel.cf_index, pixel.other_losses)) for c in range(3)]
-        gl = add(pixel.grid_index) if pixel.grid_width_um > 0 else 0
+        if router is not None and pixel.gap_um > 0:
+            layers.append((0, pixel.gap_um))
+            moves.append(False)
+            kinds.append("spacer")
+        labels = [add(dye(pixel.filters[c], pixel.cf_um, pixel.cf_index, pixel.other_losses), "dye " + "RGB"[c])
+                  for c in range(3)]
+        gl = add(pixel.grid_index, "grid") if pixel.grid_width_um > 0 else 0
         layers.append((filter_map(grid, period_um, labels, pixel.grid_width_um, gl, pixel.grid_pitch_um), pixel.cf_um))
         moves.append(True)
+        kinds.append("filters")
     if pixel.spacer_um > 0:
         layers.append((0, pixel.spacer_um))
         moves.append(False)
+        kinds.append("spacer")
     probe = None
     if silicon:
         if pixel.arc:
-            layers.append((add(pixel.arc[0]), pixel.arc[1]))
+            layers.append((add(pixel.arc[0], "ARC"), pixel.arc[1]))
         else:                                               # a thin slice of the spacer marks the silicon surface
             layers.append((0, 0.02))
         moves.append(False)
+        kinds.append("arc" if pixel.arc else "spacer")
         probe = len(layers) - 1
     height = sum(d for _, d in layers)
     top = sum(d for _, d in layers[n_top:])
@@ -173,11 +190,12 @@ def build(pixel, grid=128, period_um=2.0, router=None, t=(0.0, 0.0), silicon=Tru
             if mv and torch.is_tensor(layers[j][0]):
                 layers[j] = (roll(layers[j][0], sum(th[j + 1:]) + th[j] / 2), th[j])
     if silicon and pixel.dti_depth_um > 0:
-        si = add(permittivity("Si"))
-        tr = add(pixel.dti_index if pixel.dti_index is not None else permittivity("SiO2"))
+        si = add(permittivity("Si"), "Si")
+        tr = add(pixel.dti_index if pixel.dti_index is not None else permittivity("SiO2"), "trench")
         m = lines(grid, period_um, pixel.dti_width_um, pixel.dti_pitch_um or period_um / 2)
         layers.append((torch.as_tensor(np.where(m, float(tr), float(si)).astype(np.float32)), pixel.dti_depth_um))
-    return SimpleStack(materials=mats, layers=layers, probe=probe, height=height, top=top)
+        kinds.append("trenches")
+    return SimpleStack(materials=mats, layers=layers, probe=probe, height=height, top=top, names=names, kinds=kinds)
 
 
 @dataclasses.dataclass
@@ -187,6 +205,8 @@ class SimpleStack:
     probe: int | None
     height: float
     top: float
+    names: list
+    kinds: list
 
 
 def reference(height_um, arc=ARC, silicon=True):

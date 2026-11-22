@@ -201,6 +201,36 @@ class Lens:
         in_stop = (sxy ** 2).sum(1) <= self.semi_diameter[self.istop] ** 2 * (1.0 + 1e-9)
         return p, d, opl, geom & clear & in_stop
 
+    def outline(self, points=25):
+        """Geometry for drawings: z of the surface vertices [S] (mm, the sensor at 0) and, for every surface, radii
+        [points] from 0 to its clear semi-diameter (1.3 stop radii where it has none) and the sag there, [S, points]."""
+        c, k, asph = (self._v[n].detach() for n in ("curvature", "conic", "aspheres"))
+        r_stop = float(self.semi_diameter[self.istop])
+        radii, sags = [], []
+        for i in range(len(self.glasses)):
+            sd = float(self.semi_diameter[i])
+            r = torch.linspace(0.0, sd if math.isfinite(sd) else 1.3 * r_stop, points, dtype=F64)
+            r2 = r * r
+            z = c[i] * r2 / (1.0 + torch.sqrt(torch.clamp(1.0 - (1.0 + k[i]) * c[i] ** 2 * r2, min=0.0)))
+            for j in range(asph.shape[1]):
+                z = z + asph[i, j] * r2 ** (j + 2)
+            radii.append(r)
+            sags.append(z)
+        return self._vertices().detach(), torch.stack(radii), torch.stack(sags)
+
+    def ray_paths(self, image_height, stop_xy, wl_um=0.54, wl_ref_um=0.54):
+        """Paths for drawings of rays of the beam that is focused at image_height (mm, on the +x axis): the rays that
+        meet the stop surface at stop_xy [n, 2] (mm).  Returns the points [n, S + 2, 3] (the plane of the first vertex,
+        every surface, the sensor), valid [n] (the ray passes every aperture) and the field angle (deg)."""
+        with torch.no_grad():
+            theta, xc, _ = self._chief(float(image_height), wl_ref_um)
+            t = torch.as_tensor(stop_xy, dtype=F64).reshape(-1, 2)
+            x, y, found = self._aim(theta, t[:, 0], t[:, 1], wl_um, xc)
+            o, d = self._start(x, y, torch.tensor(theta, dtype=F64))
+            pts = [o] + [self._trace(o, d, wl_um, last=i)[0] for i in range(len(self.glasses))]
+            p, _, _, valid = self.trace(o, d, wl_um)
+        return torch.stack(pts + [p], 1), valid & found, math.degrees(theta)
+
     def _paraxial(self, wl_um):
         """Two paraxial rays, one of height 1 parallel to the axis and one of height 0 and slope 1 at the first surface:
         their heights at the stop [2] and at the last surface [2], index times slope behind it [2], and that index."""

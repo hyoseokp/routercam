@@ -94,6 +94,16 @@ class DesignConfig:
         return np.array([self.spacer_um + sum(d[j + 1:]) + d[j] / 2 for j in range(len(d))])
 
 
+def filtered(cfg, theta):
+    """Filtered, symmetric densities [L, N, N] of the design variables theta under the settings cfg."""
+    px = cfg.period_um / cfg.grid
+    if cfg.linewidth_um > 0:
+        f = torch.stack([PT.conic_filter(t, cfg.linewidth_um / px) for t in theta])
+    else:
+        f = torch.stack([PT.gaussian_filter(t, cfg.filter_sigma_um / px) for t in theta])
+    return PT.symmetrize(f)
+
+
 class Design:
     """State and pieces of one design run."""
 
@@ -141,12 +151,7 @@ class Design:
 
     def filtered(self, theta):
         """Filtered, symmetric densities [L, N, N]."""
-        c = self.cfg
-        if c.linewidth_um > 0:
-            f = torch.stack([PT.conic_filter(theta[j], c.linewidth_um / self.px) for j in range(self.L)])
-        else:
-            f = torch.stack([PT.gaussian_filter(theta[j], c.filter_sigma_um / self.px) for j in range(self.L)])
-        return PT.symmetrize(f)
+        return filtered(self.cfg, theta)
 
     def cached(self, name, point, make):
         """A tensor of a field point from the cache folder, or made and stored there (no cache while the lens changes)."""

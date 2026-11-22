@@ -22,6 +22,22 @@ import numpy as np
 from .constants import WL
 
 
+def synthetic(scale=1.0):
+    """A smooth set of R, G, B filter curves [3, 9] at WL (peak green 0.765 x scale), for tests and demos."""
+    r = 0.9 / (1 + np.exp(-(WL - 585) / 12))
+    g = 0.765 * np.exp(-0.5 * ((WL - 535) / 40) ** 2)
+    b = 0.85 * np.exp(-0.5 * ((WL - 455) / 30) ** 2)
+    return scale * np.array([r, g, b])
+
+
+def write_synthetic(path, scale=1.0):
+    """Write synthetic(scale) as a CSV that load_filters reads; returns path."""
+    rows = "".join(f"{w:g},{x:.6f},{y:.6f},{z:.6f}\n" for w, (x, y, z) in zip(WL, synthetic(scale).T))
+    with open(path, "w", encoding="utf8") as fh:
+        fh.write("wavelength_nm,R,G,B\n" + rows)
+    return path
+
+
 def load_filters(path):
     """Transmissions [3, 9] (rows R, G, B) at the wavelengths WL (nm), linearly interpolated from the CSV."""
     with open(path, newline="", encoding="utf8") as fh:

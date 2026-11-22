@@ -122,6 +122,12 @@ print(gain.summarize(test, curve)["gain"])
 The defaults reproduce the paper. The options below replace one assumption each, in the test (`evaluate`, `crcam evaluate`)
 and, where noted, in the design (`DesignConfig`).
 
+![What crcam simulates with these options: a ray-traced lens, the pupil seen from a pixel, the pixel stacks down to the silicon, sensor noise, processing and image metrics, and what is simplified or left out](docs/scope.png)
+
+The figure is drawn from computed data: the example triplet of `crcam.lens`, the pupil of a corner pixel, cuts through a
+router pixel and a color-filter pixel on silicon with trenches, and a color chart through the noise and the processing.
+Its last rows list what the model simplifies and what it leaves out.
+
 **Pixel architecture** (`crcam.stacks.Pixel`). A back-illuminated pixel is built from parts, any of which can be left out:
 microlenses, the multilayer router, dye color filters with an isolation grid, a spacer, an anti-reflection layer and
 silicon with deep-trench isolation. One description gives a conventional color-filter pixel, a router alone on silicon, or

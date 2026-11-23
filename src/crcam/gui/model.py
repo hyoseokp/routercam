@@ -48,6 +48,11 @@ PIXEL_FIELDS = {f.name for f in dataclasses.fields(stacks.Pixel)}
 EXAMPLE_LENSES = {"triplet": (example_triplet, 1.8), "doublet": (example_doublet, 0.5)}     # with a half diagonal, mm
 
 
+def default_threads():
+    """CPU threads of a solve: half of the logical processors, at most 4 (more gain little, and a small stack is fastest with one)."""
+    return max(1, min(4, (os.cpu_count() or 2) // 2))
+
+
 def b64(a, dtype):
     return base64.b64encode(np.ascontiguousarray(np.asarray(a), dtype=dtype).tobytes()).decode("ascii")
 
@@ -81,6 +86,11 @@ class Project:
         self.jobs, self.version = {}, 0
         self.configure(DesignConfig())
 
+    @staticmethod
+    def cuda():
+        """Whether the solver can run on CUDA: spectra-rcwa compiles its complex64 kernels with torch.cuda._compile_kernel."""
+        return torch.cuda.is_available() and hasattr(torch.cuda, "_compile_kernel")
+
     # ---- what is open
 
     def configure(self, cfg, lens=None):
@@ -91,6 +101,8 @@ class Project:
         else:
             self.filters = FL.synthetic()
             self.notes.append("filter curves: synthetic (no filter file)")
+        if torch.cuda.is_available() and not self.cuda():
+            self.notes.append(f"solver on the CPU only: its complex64 CUDA kernels need torch 2.8 or newer (found {torch.__version__})")
 
         def pixel(d, **default):
             d = {**default, **d}
@@ -234,7 +246,7 @@ class Project:
                         cfa_pixel={**cpx, "filters": self.cfa_pixel.filters is not None},
                         filters=np.asarray(self.filters).tolist(), lens=self.lens.name if self.lens is not None else None,
                         run_dir=str(self.run_dir) if self.run_dir else None, version=self.version,
-                        devices=["cpu"] + (["cuda"] if torch.cuda.is_available() else []),
+                        devices=["cpu"] + (["cuda"] if self.cuda() else []), threads=torch.get_num_threads(),
                         pool=[list(p) for p in design_pool(c.pool, c.cra_corner)])
 
     # ---- optics

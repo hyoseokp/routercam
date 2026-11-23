@@ -1,6 +1,9 @@
 """Silicon photodiodes, pixel stacks, the sensor noise, the processing chain and the image metrics."""
 import dataclasses
 import math
+import os
+import subprocess
+import sys
 
 import numpy as np
 import pytest
@@ -39,6 +42,24 @@ def test_material_solver_matches_density_solver(toy):
     ms = solver.MaterialStackSolver(toy["sx"], toy["sy"], [M.permittivity("SiO2"), M.permittivity("SiN")], M.permittivity("SiO2"),
                                     grid=TOY["grid"], orders=TOY["orders"], device="cpu")
     assert float((ms.field([(m[0], 0.25), (m[1], 0.25)]) - a).abs().max()) == 0.0
+
+
+def _solve_after_set_num_threads():
+    lab = torch.as_tensor((toy_density()[0] > 0.5).astype(np.float32))
+    ms = solver.MaterialStackSolver(np.array([0.1]), np.array([0.05]), [M.permittivity("SiO2"), M.permittivity("SiN")],
+                                    M.permittivity("Si"), wavelengths_nm=(540.0,), grid=32, orders=6, device="cpu")
+    layers = [(lab, 0.25), (0, 0.5)]
+    one = ms.field(layers)
+    torch.set_num_threads(4)
+    assert float((ms.field(layers) - one).abs().max() / one.abs().max()) < 1e-4
+
+
+def test_solve_after_set_num_threads():
+    """A stack with 13 x 13 orders, whose matrices are of 169 and 338, with four threads against one thread: torch with MKL
+    on Windows is wrong in the LU of a batch of such matrices after set_num_threads (spectra_rcwa.lapack).  In a process of its own,
+    because set_num_threads cannot be taken back."""
+    env = dict(os.environ, PYTHONPATH=os.pathsep.join(sys.path))
+    subprocess.run([sys.executable, "-c", "import test_sensor; test_sensor._solve_after_set_num_threads()"], check=True, env=env)
 
 
 def test_stack_maps():

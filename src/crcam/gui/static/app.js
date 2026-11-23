@@ -548,7 +548,7 @@ $('btnRun').onclick = () => dialog('dlgRun', (e) => {
   e.design.value = S.device === 'router_cf' || S.state.pixel.filters ? 'router_cf' : 'router';
   e.init.value = 0.5;
   e.device.value = 'cpu';
-  e.threads.value = 1;
+  e.threads.value = S.state.threads;
   e.noise.value = Object.keys(c.noise).length ? JSON.stringify(c.noise) : '';
   e.synthetic.checked = !c.design_crops;
 }, async (e) => {
@@ -566,7 +566,7 @@ $('btnRun').onclick = () => dialog('dlgRun', (e) => {
 
 $('demoPreset').onclick = () => {
   const e = $('dlgRun').querySelector('form').elements;
-  Object.entries({ nlayers: 4, thick: 0.25, grid: 32, orders: 3, ds: 0.15, steps: 60, pool: 6 }).forEach(([k, v]) => { e[k].value = v; });
+  Object.entries({ nlayers: 4, thick: 0.25, grid: 32, orders: 3, ds: 0.15, steps: 60, pool: 6, threads: 1 }).forEach(([k, v]) => { e[k].value = v; });
   e.synthetic.checked = true;
 };
 

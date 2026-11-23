@@ -10,7 +10,7 @@ from __future__ import annotations
 import dataclasses
 
 import torch
-from spectra_rcwa import ColorRouterForward, Ray, Stack
+from spectra_rcwa import ColorRouterForward, Ray, Stack, lapack
 
 from .materials import permittivity
 from .pupil import ray_angles
@@ -132,7 +132,7 @@ class MaterialForward(ColorRouterForward):
         eps = self.palette[:, idx].permute(1, 0, 2, 3)
         spec = (torch.fft.fft2(eps) / (self.shape[0] * self.shape[1])).reshape(-1, *self.shape)
         e = torch.complex(spec.real[:, self.conv_ix, self.conv_iy], spec.imag[:, self.conv_ix, self.conv_iy])
-        return e, torch.linalg.inv(e)
+        return e, lapack.inv(e)
 
 
 class MaterialStackSolver:

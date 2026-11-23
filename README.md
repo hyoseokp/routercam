@@ -28,7 +28,7 @@ Python 3.10 or newer, NumPy 2, PyTorch 2.6 or newer (2.8 or newer for the comple
 spectra-rcwa is installed from its repository first:
 
 ```bash
-pip install "spectra-rcwa @ git+https://github.com/hyoseokp/spectra-rcwa@v1.1.0"
+pip install "spectra-rcwa @ git+https://github.com/hyoseokp/spectra-rcwa@v1.1.1"
 pip install -e ".[test]"
 ```
 
@@ -134,7 +134,8 @@ crcam gui --lens triplet                                # an empty stack behind 
 ![A design run followed in crcam gui: objective, gain by exposure, shift coefficients and beta against the step](docs/gui_run.png)
 
 The 3D views use three.js, which the page loads from a CDN, so the browser needs network access the first time. Solve
-runs on the CPU with one thread unless `--threads` or the device menu of the ribbon says otherwise.
+runs on the CPU with up to four threads unless `--threads` says otherwise, or on the GPU from the device menu of the
+ribbon, which is there when the CUDA kernels of spectra-rcwa can be compiled (torch 2.8 or newer).
 
 ## Model
 
@@ -257,7 +258,7 @@ that produced the results of the paper, on small cases (two layers, few plane wa
 separately: pupil sampling, transfer functions, decoder and score, objective and its gradient, pattern operations and the
 exposure gain. The silicon photodiodes are checked against thin-film optics at normal incidence, and the slanted-edge SFR
 against the response of an ideal pixel aperture. The data behind the graphical interface is checked against the test, and
-a short design run is followed from its folder. On some Windows builds of PyTorch
+a short design run is followed from its folder. A solve with four threads is checked against one thread. On some Windows builds of PyTorch
 the batched complex inverse on the CPU fails with more than one intra-op thread; the tests use one thread.
 
 ## License

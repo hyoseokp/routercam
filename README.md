@@ -258,8 +258,9 @@ that produced the results of the paper, on small cases (two layers, few plane wa
 separately: pupil sampling, transfer functions, decoder and score, objective and its gradient, pattern operations and the
 exposure gain. The silicon photodiodes are checked against thin-film optics at normal incidence, and the slanted-edge SFR
 against the response of an ideal pixel aperture. The data behind the graphical interface is checked against the test, and
-a short design run is followed from its folder. A solve with four threads is checked against one thread. On some Windows builds of PyTorch
-the batched complex inverse on the CPU fails with more than one intra-op thread; the tests use one thread.
+a short design run is followed from its folder. The tests use one thread, and a solve with four threads is checked against
+it in a process of its own: after `torch.set_num_threads` with more than one thread, PyTorch with MKL on Windows returns
+wrong inverses for a batch of matrices of 150 and more, which spectra-rcwa 1.1.1 takes one matrix at a time.
 
 ## License
 

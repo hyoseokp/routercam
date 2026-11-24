@@ -40,7 +40,7 @@ export class Viewport {
     Object.assign(this.labels.domElement.style, { position: 'absolute', left: 0, top: 0, pointerEvents: 'none', zIndex: 1 });
     el.appendChild(this.labels.domElement);
     this.scene = new THREE.Scene();
-    this.camera = new THREE.OrthographicCamera(-1, 1, 1, -1, -1e5, 1e5);
+    this.camera = new THREE.OrthographicCamera();           // its planes are set by resize and render
     this.camera.up.set(...up);
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x8b97a3, 1.5));
     const head = new THREE.DirectionalLight(0xffffff, 1.6);
@@ -107,6 +107,11 @@ export class Viewport {
 
   render() {
     this.dirty = false;
+    // near and far close around the box: the depth buffer then separates faces that lie nanometers apart
+    const c = this.box.getCenter(new THREE.Vector3()), reach = 2 * this.box.getSize(new THREE.Vector3()).length() || 1;
+    const depth = c.sub(this.camera.position).dot(this.camera.getWorldDirection(new THREE.Vector3()));
+    Object.assign(this.camera, { near: depth - reach, far: depth + reach });
+    this.camera.updateProjectionMatrix();
     const r = this.renderer, w = this.el.clientWidth, h = this.el.clientHeight;
     r.setViewport(0, 0, w, h);
     r.setScissorTest(false);

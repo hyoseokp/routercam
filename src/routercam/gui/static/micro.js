@@ -274,12 +274,18 @@ export class MicroView {
     const t = tag(`chief ray ${field.cra.toFixed(1)} deg`);
     t.position.copy(chief[0]);
     this.beam.add(t);
-    this.beam.visible = this.opt.rays;
+    this.showRays();
     this.vp.dirty = true;
   }
 
   gap() {
     return 0.35 * (this.stack ? this.stack.period / 2 : 1);
+  }
+
+  // The rays and their label, which does not follow the visibility of its group.
+  showRays() {
+    this.beam.visible = this.opt.rays;
+    this.beam.traverse((o) => { if (o.isCSS2DObject) o.visible = this.opt.rays; });
   }
 
   // The faces that the section plane cuts: along x, every run of one material of every layer as a rectangle.
@@ -363,7 +369,7 @@ export class MicroView {
         }
       }
     }
-    this.beam.visible = this.opt.rays;
+    this.showRays();
     this.drawCut();
     this.vp.box = this.bounds();
     this.vp.dirty = true;

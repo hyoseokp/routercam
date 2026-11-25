@@ -1,26 +1,97 @@
-# RouterCam
+<p align="center"><img src="docs/logo.png" width="420" alt="RouterCam"></p>
 
-![A lens pupil focused near the corner of a 4:3 sensor, and a magnified unit cell of the router with its layers shifted toward the optical axis](docs/hero.png)
+<p align="center">
+  A camera model, a design loop and a graphical interface for multilayer color routers on image sensors.
+</p>
 
-![What the package computes: the camera at one field point, the steps from fields to the exposure gain, and the design loop](docs/model.png)
+<p align="center">
+  <a href="#graphical-interface">Interface</a> &nbsp;|&nbsp;
+  <a href="#install">Install</a> &nbsp;|&nbsp;
+  <a href="#what-it-computes">What it computes</a> &nbsp;|&nbsp;
+  <a href="#design-and-test">Design and test</a> &nbsp;|&nbsp;
+  <a href="#beyond-the-model-of-the-paper">Beyond the paper</a>
+</p>
 
-A camera model for color routers and the design loop that uses it. A color router is a stack of patterned SiN layers in
-SiO2 above the photodiodes of an image sensor; it sorts light by wavelength into the four photodiodes of a 2 x 2 Bayer
-unit instead of absorbing it in color filters. This package computes what such a sensor delivers behind a real lens and
-how it compares with a Bayer color-filter array (CFA) on the same photodiodes:
+![The interface of RouterCam: the selected sensor point moves from the center of the sensor toward a corner and the layers of the router follow the chief ray, the stack is solved there, the tabs show the pupil, the spectral response, the light on the photodiodes and the layers, and the stack is exploded and cut](docs/tour.gif)
 
-1. the lens pupil at a field point of the sensor as a set of plane waves (an off-axis plane stop, f/1.67, chief-ray angle
-   up to 25 degrees at the corner of a 4:3 sensor);
-2. the coupled-wave (RCWA) solution of the periodic stack for every plane wave, wavelength and polarization, with
-   [spectra-rcwa](https://github.com/hyoseokp/spectra-rcwa);
-3. the transfer function of each photodiode over spatial frequency and wavelength, including the aliases of the unit
-   lattice, with the plane waves of one scene point added coherently with the phase of the focused lens;
-4. the mean charge of each photodiode for hyperspectral scenes, shot and read noise, and a linear minimum-mean-square-error
-   decoder to a CIE XYZ image with one output pixel per photodiode;
-5. the CIEDE2000 color difference of the decoded image against the image of the lens, its expectation over the noise, and
-   the exposure gain over the CFA read on the CFA's curve of color difference against exposure;
-6. the layer shift: at a field point every layer is moved toward the optical axis by its own distance a_j tan(theta_0);
-7. the design loop, which optimizes the layer patterns and the shift coefficients a_j together for that gain.
+A color router is a stack of patterned SiN layers in SiO2 above the photodiodes of an image sensor; it sorts light by
+wavelength into the four photodiodes of a 2 x 2 Bayer unit instead of absorbing it in color filters. RouterCam computes
+what such a sensor delivers behind a real lens, compares it with a Bayer color-filter array (CFA) on the same
+photodiodes, designs the layers for that comparison, and shows every step in the browser.
+
+| | |
+|---|---|
+| **Camera model** | the pupil of the lens at any sensor point as plane waves, the coupled-wave solution of the stack with [spectra-rcwa](https://github.com/hyoseokp/spectra-rcwa), the transfer functions of the photodiodes, noise, a linear decoder and the CIEDE2000 color difference |
+| **Design loop** | layer patterns and layer shifts optimized together for the exposure gain over the CFA, with the gradient of the score through the whole model |
+| **Pixel and sensor** | microlenses, dye filters with a grid, an anti-reflection layer and silicon with trenches as layers of the same stack; sensor noise, processing and the image metrics of sensor reports |
+| **Lens** | sequential ray tracing of a prescription: pupil, chief ray and wavefront error at every field point |
+| **Interface** | the lens and the sensor, the pixel at any sensor point, the pupil with the solution, and a design run while it runs |
+
+## Graphical interface
+
+```bash
+routercam gui runs/r16                                      # a design run, also while it is running
+routercam gui runs/r16/best_binary.npz --layers 0.25x16     # a design file
+routercam gui --lens triplet                                # an empty stack behind the example triplet of routercam.lens
+```
+
+`routercam gui` serves a page on http://127.0.0.1:8765 (this machine only) and opens it in the browser.
+
+![RouterCam with a 16-layer router: the lens and the sensor, the pixel at the selected sensor point with its layers moved toward the optical axis, the plane waves of the pupil colored by the photodiode that receives them, the light on the photodiode plane and the spectral response](docs/gui.png)
+
+* **Lens and sensor, in mm.** The elements of a lens prescription with its stop, or the stop of the ideal pupil, the
+  sensor with the field points of the design, and the rays to a sensor point at the selected wavelength. A click on the
+  sensor selects the point.
+* **Pixel at that point, in um.** Every layer of the stack as a solid: the router layers with their shift at this point,
+  microlenses, filters with their grid, the anti-reflection layer, silicon and trenches. The stack can be exploded, cut
+  by a section plane and repeated over 3 x 3 unit cells. The plane waves of the pupil are drawn as rays that meet at the
+  focus of the lens, and the dashed line is the refracted chief ray along which the layers are moved. Three devices are
+  shown and solved alike: the router pixel, the color-filter pixel, and the router on color filters (the filters and
+  grid of the color-filter pixel on the photodiodes under the router). **Pixel** sets the architecture and the
+  photodiode model.
+* **Pupil and solution.** The pupil in direction-sine space, one cell per plane wave, colored by weight, by wavefront
+  error (a lens) or, after **Solve**, by the photodiode that receives the plane wave. Solve runs the coupled-wave
+  solver for the thresholded pattern at the selected point, as the test does, with the orders and the pupil grid of the
+  ribbon. It gives the light on the photodiode plane at the nine wavelengths, for the whole pupil or for one plane wave,
+  and the spectral response of the four photodiodes, drawn together for the devices that were solved at the point.
+* **Design run.** **Start** runs `routercam design` in a process of its own, or resumes the run of a folder, and the
+  page follows the folder: objective, gain by exposure, shift coefficients and beta against the step, the layer patterns
+  and the 3D stack as they change, and with "after each step" the solution as well. A run that was started elsewhere,
+  for example on a GPU node, is followed in the same way when its folder is opened. The dialog designs the router pixel
+  or the router on color filters (on silicon), and "Small demo" fills in a four-layer design on synthetic scenes that
+  takes a few seconds per step on one CPU thread.
+
+<table>
+<tr>
+<td width="50%" valign="top"><a href="docs/gui_plane.png"><img src="docs/gui_plane.png" alt="The stack with its layers apart and the photodiode plane tab"></a><br>
+<sub><b>Layers and light.</b> The stack exploded, and the light on the photodiode plane at the nine wavelengths.</sub></td>
+<td width="50%" valign="top"><a href="docs/gui_devices.png"><img src="docs/gui_devices.png" alt="A color-filter pixel cut by the section plane and the spectral response tab"></a><br>
+<sub><b>Three devices.</b> The color-filter pixel in section, and the spectral responses of the router pixel, the
+color-filter pixel and the router on color filters at one sensor point.</sub></td>
+</tr>
+<tr>
+<td width="50%" valign="top"><a href="docs/gui_lens.png"><img src="docs/gui_lens.png" alt="The example triplet with rays to an off-axis point"></a><br>
+<sub><b>A real lens.</b> The example triplet traced to an off-axis point, with the pupil colored by wavefront error.</sub></td>
+<td width="50%" valign="top"><a href="docs/gui_run.png"><img src="docs/gui_run.png" alt="The optimization tab of a design run"></a><br>
+<sub><b>A design run.</b> Objective, gain by exposure, shift coefficients and beta against the step, followed from the
+folder of the run.</sub></td>
+</tr>
+</table>
+
+<table>
+<tr>
+<td width="33%" align="center"><img src="docs/pixel_turn.gif" alt="The 16-layer router pixel turning about its axis"><br>
+<sub>Router pixel</sub></td>
+<td width="33%" align="center"><img src="docs/pixel_router_cf.png" alt="Router above color filters, cut by the section plane"><br>
+<sub>Router on color filters, in section</sub></td>
+<td width="33%" align="center"><img src="docs/pixel_cfa.png" alt="Microlenses, color filters and grid of a color-filter pixel, cut by the section plane"><br>
+<sub>Color-filter pixel, in section</sub></td>
+</tr>
+</table>
+
+The 3D views use three.js, which the page loads from a CDN, so the browser needs network access the first time. Solve
+runs on the CPU with up to four threads unless `--threads` says otherwise, or on the GPU from the device menu of the
+ribbon, which is there when the CUDA kernels of spectra-rcwa can be compiled (torch 2.8 or newer).
 
 ## Install
 
@@ -32,8 +103,39 @@ pip install "spectra-rcwa @ git+https://github.com/hyoseokp/spectra-rcwa@v1.1.1"
 pip install -e ".[test]"
 ```
 
-A design step and the standard test need a GPU (one design step of the 16-layer router solves the stack 702 to 810 times,
-one standard test 7065 times). The tests run on a CPU in under a minute.
+A design step and the standard test need a GPU (one design step of the 16-layer router solves the stack 702 to 810
+times, one standard test 7065 times). The tests run on a CPU in under a minute.
+
+### A first look without data
+
+```bash
+routercam gui --lens triplet
+```
+
+**Start** in the ribbon opens the dialog of a design run. "Small demo" fills it in with a four-layer design on synthetic
+scenes that takes a few seconds per step on one CPU thread. Started from the dialog, the run is followed by the page:
+the objective, the layer patterns and the 3D stack as they change.
+
+## What it computes
+
+![A lens pupil focused near the corner of a 4:3 sensor, and a magnified unit cell of the router with its layers shifted toward the optical axis](docs/hero.png)
+
+The steps from the lens to the exposure gain over the CFA, and the design loop on top of them:
+
+1. the lens pupil at a field point of the sensor as a set of plane waves (an off-axis plane stop, f/1.67, chief-ray
+   angle up to 25 degrees at the corner of a 4:3 sensor);
+2. the coupled-wave (RCWA) solution of the periodic stack for every plane wave, wavelength and polarization, with
+   [spectra-rcwa](https://github.com/hyoseokp/spectra-rcwa);
+3. the transfer function of each photodiode over spatial frequency and wavelength, including the aliases of the unit
+   lattice, with the plane waves of one scene point added coherently with the phase of the focused lens;
+4. the mean charge of each photodiode for hyperspectral scenes, shot and read noise, and a linear
+   minimum-mean-square-error decoder to a CIE XYZ image with one output pixel per photodiode;
+5. the CIEDE2000 color difference of the decoded image against the image of the lens, its expectation over the noise,
+   and the exposure gain over the CFA read on the CFA's curve of color difference against exposure;
+6. the layer shift: at a field point every layer is moved toward the optical axis by its own distance a_j tan(theta_0);
+7. the design loop, which optimizes the layer patterns and the shift coefficients a_j together for that gain.
+
+![What the package computes: the camera at one field point, the steps from fields to the exposure gain, and the design loop](docs/model.png)
 
 ## Data
 
@@ -55,13 +157,13 @@ The scenes and the filter curves are third-party data and are not included.
   pixels of the CFA, the factor of all losses other than the photodiode included (`routercam.filters` describes how the
   curves of the paper were derived). The CFA inside the design objective and the CFA of the test can be different files.
 * **Scene prior**: the power-law exponent, contrast and spectral correlation of the decoder prior, measured on the
-  daylight scenes of the Harvard database, are included (`src/routercam/prior_harvard.json`); `python -m routercam.prior path/to/CZ_hsdb
-  prior.json` measures them again.
+  daylight scenes of the Harvard database, are included (`src/routercam/prior_harvard.json`); `python -m routercam.prior
+  path/to/CZ_hsdb prior.json` measures them again.
 
-## Run
+## Design and test
 
-Design (one GPU). `design.json` holds fields of `routercam.design.DesignConfig`; the defaults are the 16-layer router of 4 um on
-1 um pixels:
+Design (one GPU). `design.json` holds fields of `routercam.design.DesignConfig`; the defaults are the 16-layer router of
+4 um on 1 um pixels:
 
 ```json
 {"layers_um": [0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25, 0.25],
@@ -97,46 +199,6 @@ curve = evaluate(z["mask"], z["a"], [0.25] * 16, "data/test_crops.npz", "data/cf
 print(gain.summarize(test, curve)["gain"])
 ```
 
-## Graphical interface
-
-```bash
-routercam gui runs/r16                                      # a design run, also while it is running
-routercam gui runs/r16/best_binary.npz --layers 0.25x16     # a design file
-routercam gui --lens triplet                                # an empty stack behind the example triplet of routercam.lens
-```
-
-![routercam gui with a 16-layer router: the lens and the sensor, the pixel at the selected sensor point with its layers moved toward the optical axis, the plane waves of the pupil colored by the photodiode that receives them, the light on the photodiode plane and the spectral response](docs/gui.png)
-
-`routercam gui` serves a page on http://127.0.0.1:8765 (this machine only) and opens it in the browser.
-
-* **Lens and sensor, in mm.** The elements of a lens prescription with its stop, or the stop of the ideal pupil, the
-  sensor with the field points of the design, and the rays to a sensor point at the selected wavelength. A click on the
-  sensor selects the point.
-* **Pixel at that point, in um.** Every layer of the stack as a solid: the router layers with their shift at this point,
-  microlenses, filters with their grid, the anti-reflection layer, silicon and trenches. The stack can be exploded, cut
-  by a section plane and repeated over 3 x 3 unit cells. The plane waves of the pupil are drawn as rays that meet at the
-  focus of the lens, and the dashed line is the refracted chief ray along which the layers are moved. Three devices are
-  shown and solved alike: the router pixel, the color-filter pixel, and the router on color filters (the filters and
-  grid of the color-filter pixel on the photodiodes under the router). **Pixel** sets the architecture and the
-  photodiode model.
-* **Pupil and solution.** The pupil in direction-sine space, one cell per plane wave, colored by weight, by wavefront
-  error (a lens) or, after **Solve**, by the photodiode that receives the plane wave. Solve runs the coupled-wave
-  solver for the thresholded pattern at the selected point, as the test does, with the orders and the pupil grid of the
-  ribbon. It gives the light on the photodiode plane at the nine wavelengths, for the whole pupil or for one plane wave,
-  and the spectral response of the four photodiodes, drawn together for the devices that were solved at the point.
-* **Design run.** **Start** runs `routercam design` in a process of its own, or resumes the run of a folder, and the page
-  follows the folder: objective, gain by exposure, shift coefficients and beta against the step, the layer patterns and
-  the 3D stack as they change, and with "after each step" the solution as well. A run that was started elsewhere, for
-  example on a GPU node, is followed in the same way when its folder is opened. The dialog designs the router pixel or
-  the router on color filters (on silicon), and "Small demo" fills in a four-layer design on synthetic scenes that takes
-  a few seconds per step on one CPU thread.
-
-![A design run followed in routercam gui: objective, gain by exposure, shift coefficients and beta against the step](docs/gui_run.png)
-
-The 3D views use three.js, which the page loads from a CDN, so the browser needs network access the first time. Solve
-runs on the CPU with up to four threads unless `--threads` says otherwise, or on the GPU from the device menu of the
-ribbon, which is there when the CUDA kernels of spectra-rcwa can be compiled (torch 2.8 or newer).
-
 ## Model
 
 | Part | Module | What it computes |
@@ -160,19 +222,19 @@ ribbon, which is there when the CUDA kernels of spectra-rcwa can be compiled (to
 
 ## Beyond the model of the paper
 
-The defaults reproduce the paper. The options below replace one assumption each, in the test (`evaluate`, `routercam evaluate`)
-and, where noted, in the design (`DesignConfig`).
+The defaults reproduce the paper. The options below replace one assumption each, in the test (`evaluate`, `routercam
+evaluate`) and, where noted, in the design (`DesignConfig`).
 
 ![What routercam simulates with these options: a ray-traced lens, the pupil seen from a pixel, the pixel stacks down to the silicon, sensor noise, processing and image metrics, and what is simplified or left out](docs/scope.png)
 
-The figure is drawn from computed data: the example triplet of `routercam.lens`, the pupil of a corner pixel, cuts through a
-router pixel and a color-filter pixel on silicon with trenches, and a color chart through the noise and the processing.
-Its last rows list what the model simplifies and what it leaves out.
+The figure is drawn from computed data: the example triplet of `routercam.lens`, the pupil of a corner pixel, cuts
+through a router pixel and a color-filter pixel on silicon with trenches, and a color chart through the noise and the
+processing. Its last rows list what the model simplifies and what it leaves out.
 
-**Pixel architecture** (`routercam.stacks.Pixel`). A back-illuminated pixel is built from parts, any of which can be left out:
-microlenses, the multilayer router, dye color filters with an isolation grid, a spacer, an anti-reflection layer and
-silicon with deep-trench isolation. One description gives a conventional color-filter pixel, a router alone on silicon, or
-a router above color filters.
+**Pixel architecture** (`routercam.stacks.Pixel`). A back-illuminated pixel is built from parts, any of which can be
+left out: microlenses, the multilayer router, dye color filters with an isolation grid, a spacer, an anti-reflection
+layer and silicon with deep-trench isolation. One description gives a conventional color-filter pixel, a router alone on
+silicon, or a router above color filters.
 
 ```python
 from routercam.stacks import Pixel
@@ -191,34 +253,35 @@ test = evaluate(mask, a, [0.25] * 16, "data/test_crops.npz", "data/cfa.csv", pho
   Microlenses and filters move toward the optical axis with the chief ray by their height times tan(theta_0). Under a
   router the filters lie directly below it, or with `gap_um` of SiO2 in between on the photodiodes, where the router
   has sorted the light.
-* Trenches: `dti_depth_um` up to the full silicon depth, `dti_width_um`, on the pixel lattice or, with `dti_pitch_um` (and
-  `ml_pitch_um`) at half the pixel pitch, 2 x 2 sub-pixels under one filter that are read out together.
-* `photodiode` selects how the silicon counts light. `"column"`: the flux into the silicon through the pixel square times
-  1 - exp(-alpha d), ideal isolation. `"volume"`: the absorbed power k0^2 Im(eps) |E|^2 in the column under the pixel, no
-  isolation. `"dti"`: the trenches are a patterned layer of the stack; a pixel absorbs the flux through its square at the
-  silicon surface minus the flux that leaves it at the trench depth, plus the volume absorption below the trenches.
-  Silicon is n and k of Green (2008); light that passes `si_depth_um` is lost or returns once with `back_reflection`.
-* The design takes `photodiode="column"` or `"volume"` and the layers of `pixel` under the router (spacer, filters, grid,
-  anti-reflection layer) as fixed layers that the gradient passes through; `"dti"` is for the test.
+* Trenches: `dti_depth_um` up to the full silicon depth, `dti_width_um`, on the pixel lattice or, with `dti_pitch_um`
+  (and `ml_pitch_um`) at half the pixel pitch, 2 x 2 sub-pixels under one filter that are read out together.
+* `photodiode` selects how the silicon counts light. `"column"`: the flux into the silicon through the pixel square
+  times 1 - exp(-alpha d), ideal isolation. `"volume"`: the absorbed power k0^2 Im(eps) |E|^2 in the column under the
+  pixel, no isolation. `"dti"`: the trenches are a patterned layer of the stack; a pixel absorbs the flux through its
+  square at the silicon surface minus the flux that leaves it at the trench depth, plus the volume absorption below the
+  trenches. Silicon is n and k of Green (2008); light that passes `si_depth_um` is lost or returns once with
+  `back_reflection`.
+* The design takes `photodiode="column"` or `"volume"` and the layers of `pixel` under the router (spacer, filters,
+  grid, anti-reflection layer) as fixed layers that the gradient passes through; `"dti"` is for the test.
 
-**Sensor noise** (`routercam.decoder.SensorNoise`; `noise=` in `evaluate` and `DesignConfig`, `--noise` on the command line).
-Every value is a setting of the sensor: `read` (electrons rms), `dark_current` (electrons per second) with `exposure_s`,
-`prnu` (relative), `dsnu` (electrons rms), `full_well` (electrons), `adc_gain` (electrons per digital number) and
-`adc_bits`. The decoder knows the noise; saturation limits the mean charge in the objective as well.
+**Sensor noise** (`routercam.decoder.SensorNoise`; `noise=` in `evaluate` and `DesignConfig`, `--noise` on the command
+line). Every value is a setting of the sensor: `read` (electrons rms), `dark_current` (electrons per second) with
+`exposure_s`, `prnu` (relative), `dsnu` (electrons rms), `full_well` (electrons), `adc_gain` (electrons per digital
+number) and `adc_bits`. The decoder knows the noise; saturation limits the mean charge in the objective as well.
 
-**A real lens** (`routercam.lens`, `routercam.pupil.LensOptics`; `lens=` and `half_diagonal_mm=` in `DesignConfig`, `--lens` on the
-command line). A lens prescription (spherical and even-asphere surfaces, glasses by index and Abbe number, a stop, clear
-apertures) is traced for every field point. The pupil seen from the pixel (with vignetting), the chief-ray angle and the
-optical path difference of every plane wave at every wavelength replace the ideal pupil: the plane waves keep their
-uniform grid of direction sines, their weights follow from the pupil area, and each gets the phase 2 pi OPD / lambda.
-With `lens_lr > 0` the design updates the lens variables (`lens_variables`: curvatures, thicknesses, conics, aspheres)
-together with the router.
+**A real lens** (`routercam.lens`, `routercam.pupil.LensOptics`; `lens=` and `half_diagonal_mm=` in `DesignConfig`,
+`--lens` on the command line). A lens prescription (spherical and even-asphere surfaces, glasses by index and Abbe
+number, a stop, clear apertures) is traced for every field point. The pupil seen from the pixel (with vignetting), the
+chief-ray angle and the optical path difference of every plane wave at every wavelength replace the ideal pupil: the
+plane waves keep their uniform grid of direction sines, their weights follow from the pupil area, and each gets the
+phase 2 pi OPD / lambda. With `lens_lr > 0` the design updates the lens variables (`lens_variables`: curvatures,
+thicknesses, conics, aspheres) together with the router.
 
-**Processing and metrics as sensor teams report them** (`routercam.isp`, `routercam.metrics`, `routercam metrics`). Each sensor gets
-its own white balance (from the gray patch) and color correction matrix (from the noise-free ColorChecker, white kept
-neutral). The metrics are the CIEDE2000 of the 24 patch colors and per pixel, the luminance SNR of an 18 % gray patch and
-the exposure where it is 10, and the slanted-edge SFR (ISO 12233) with MTF50. The ColorChecker reflectances are
-third-party data: give them as a CSV (wavelength_nm and 24 columns).
+**Processing and metrics as sensor teams report them** (`routercam.isp`, `routercam.metrics`, `routercam metrics`). Each
+sensor gets its own white balance (from the gray patch) and color correction matrix (from the noise-free ColorChecker,
+white kept neutral). The metrics are the CIEDE2000 of the 24 patch colors and per pixel, the luminance SNR of an 18 %
+gray patch and the exposure where it is 10, and the slanted-edge SFR (ISO 12233) with MTF50. The ColorChecker
+reflectances are third-party data: give them as a CSV (wavelength_nm and 24 columns).
 
 ```bash
 routercam evaluate best_binary.npz test.json --crops data/test_crops.npz --filters data/cfa.csv --photodiode dti \
@@ -232,18 +295,19 @@ routercam metrics tf/H_router_0.npz tf/H_cfa_0.npz --chart data/colorchecker.csv
   center of the sensor; a field point at chief-ray angle theta_c receives cos^4 theta_c of it. Charges in electrons.
 * The stack, top to bottom: air, layer 1, ..., layer L, the SiO2 spacer, the photodiode plane, SiO2 below. Thicknesses
   and patterns are listed top first. Density 1 is SiN, 0 is SiO2.
-* A pattern is N x N samples over the unit cell; index i runs along x at x = i period / N. The sites are R (x and y below
-  half the period), G2 (x above, y below), G1 (x below, y above) and B; arrays over sites follow this order.
-* Layer shift: at a field point with chief-ray angle theta_c and azimuth psi, layer j is moved in the plane by
-  -a_j tan(theta_0) (cos psi, sin psi) with sin theta_0 = sin theta_c / 1.46, toward the optical axis for a_j > 0. A new
+* A pattern is N x N samples over the unit cell; index i runs along x at x = i period / N. The sites are R (x and y
+  below half the period), G2 (x above, y below), G1 (x below, y above) and B; arrays over sites follow this order.
+* Layer shift: at a field point with chief-ray angle theta_c and azimuth psi, layer j is moved in the plane by -a_j
+  tan(theta_0) (cos psi, sin psi) with sin theta_0 = sin theta_c / 1.46, toward the optical axis for a_j > 0. A new
   stack starts with a_j at the height of the center of layer j above the photodiode plane. The design moves the layers
-  continuously (shift theorem); the test rounds the shift to the grid. The design keeps 0 <= a_j <= a_max (5 um by default).
+  continuously (shift theorem); the test rounds the shift to the grid. The design keeps 0 <= a_j <= a_max (5 um by
+  default).
 * The lens is focused 0.5 um above the top of the stack for the router and on the photodiode plane for the CFA. Each CFA
   pixel takes the light that falls on its pixel square in the unpatterned stack, normalized to unit total over the four
   pixels, times cos^4 theta_c and the transmission of its filter.
-* Scenes are photon radiance (spectral radiance times wavelength) at nine wavelengths, 420 to 670 nm. The XYZ image is the
-  CIE 1931 color matching functions (the multi-lobe fit of Wyman, Sloan and Shirley, JCGT 2013) applied to these photon
-  numbers; the white of CIELAB is the mean color of the crop scaled to its 99th-percentile luminance.
+* Scenes are photon radiance (spectral radiance times wavelength) at nine wavelengths, 420 to 670 nm. The XYZ image is
+  the CIE 1931 color matching functions (the multi-lobe fit of Wyman, Sloan and Shirley, JCGT 2013) applied to these
+  photon numbers; the white of CIELAB is the mean color of the crop scaled to its 99th-percentile luminance.
 * The design keeps each color band on its Bayer site with a penalty that is zero for a design in Bayer order
   (`bayer_weight`); without it the objective does not care which photodiode receives which band.
 
@@ -255,12 +319,13 @@ pytest
 
 The tests need no data (the scenes are synthetic). They compare the package with reference values computed by the code
 that produced the results of the paper, on small cases (two layers, few plane waves and orders), and check the pieces
-separately: pupil sampling, transfer functions, decoder and score, objective and its gradient, pattern operations and the
-exposure gain. The silicon photodiodes are checked against thin-film optics at normal incidence, and the slanted-edge SFR
-against the response of an ideal pixel aperture. The data behind the graphical interface is checked against the test, and
-a short design run is followed from its folder. The tests use one thread, and a solve with four threads is checked against
-it in a process of its own: after `torch.set_num_threads` with more than one thread, PyTorch with MKL on Windows returns
-wrong inverses for a batch of matrices of 150 and more, which spectra-rcwa 1.1.1 takes one matrix at a time.
+separately: pupil sampling, transfer functions, decoder and score, objective and its gradient, pattern operations and
+the exposure gain. The silicon photodiodes are checked against thin-film optics at normal incidence, and the
+slanted-edge SFR against the response of an ideal pixel aperture. The data behind the graphical interface is checked
+against the test, and a short design run is followed from its folder. The tests use one thread, and a solve with four
+threads is checked against it in a process of its own: after `torch.set_num_threads` with more than one thread, PyTorch
+with MKL on Windows returns wrong inverses for a batch of matrices of 150 and more, which spectra-rcwa 1.1.1 takes one
+matrix at a time.
 
 ## License
 

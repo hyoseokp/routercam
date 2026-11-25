@@ -71,7 +71,7 @@ class DesignConfig:
     floor_db: float | None = 0.0
     bayer_weight: float = 1.0
     chunks: int = 1                                # batches of solves per field point (memory only)
-    noise: dict = dataclasses.field(default_factory=dict)   # fields of routercam.decoder.SensorNoise (full_well, dark_current, ...)
+    noise: dict = dataclasses.field(default_factory=dict)   # fields of decoder.SensorNoise (full_well, dark_current, ...)
     photodiode: str = "plane"                      # "plane" (the paper), or silicon: "column" (isolated) or "volume" (not)
     pixel: dict = dataclasses.field(default_factory=dict)       # fields of routercam.stacks.Pixel for the layers under the router
     cfa_model: str = "ideal"                       # "ideal" (the paper) or "stack": the CFA pixel solved like the router

@@ -1,8 +1,8 @@
 """Image-quality metrics as sensor teams report them, for a sensor given by its transfer functions in decoder form.
 
 A sensor images a synthetic scene (a ColorChecker chart, a flat gray patch or a slanted edge, as reflectance under an
-illuminant) through the machinery of routercam.decoder; the raw mosaic is processed by routercam.isp with white balance and a color
-correction matrix calibrated for that sensor on the noise-free chart, the same way for the router and for the CFA.
+illuminant) through the machinery of routercam.decoder; the raw mosaic is processed by routercam.isp with white balance and
+a color correction matrix calibrated for that sensor on the noise-free chart, the same way for the router and for the CFA.
 
   chart_de     CIEDE2000 of the patch colors after the color correction (accuracy) and mean CIEDE2000 per pixel (with noise)
   ysnr         luminance SNR of an 18 % gray patch at given exposures, from the noise model through the linear processing

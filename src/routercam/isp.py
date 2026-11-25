@@ -18,7 +18,7 @@ _DIAG = np.array([[0, 0, -1.5, 0, 0], [0, 2, 0, 2, 0], [-1.5, 0, 6, 0, -1.5], [0
 def mosaic(charges):
     """Raw image [n, 2N, 2N] from the charges of the four sites [n, 4, N, N] (order R, G2, G1, B).
 
-    In the scene coordinates of crcam.decoder the site positions of the transfer functions enter mirrored: R of unit i sees
+    In the scene coordinates of routercam.decoder the site positions of the transfer functions enter mirrored: R of unit i sees
     x = 2i - 0.5 um and G2 of unit i sees x = 2i - 1.5 um (likewise in y for G1).  So the G2 sample that follows R of unit i
     along x is that of unit i + 1, and raw pixel p is centered at x = p - 0.5 um (output pixel k of the decoder at x = k)."""
     n, _, N, _ = charges.shape

@@ -1,7 +1,7 @@
 """Hyperspectral scene crops of the design and the test.
 
 A crop is 128 x 128 samples (one field of 32 x 32 unit cells, one sample per half pixel) of photon radiance at
-the nine wavelengths crcam.constants.WL.  Photon radiance is the spectral radiance times the wavelength, in the
+the nine wavelengths routercam.constants.WL.  Photon radiance is the spectral radiance times the wavelength, in the
 relative units of the database; the camera model scales every crop to the exposure.  white is the mean photon
 spectrum of the whole scene of the crop (Harvard: of its labeled-valid pixels), the white known to the decoder.
 

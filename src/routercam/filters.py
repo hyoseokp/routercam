@@ -8,7 +8,7 @@ factor, so any loss besides the dye (the factor 0.85 of the paper) must be insid
 The curves of the paper are third-party data and are not distributed; prepare the CSV yourself.  They were
 derived from the normalized quantum efficiency published for a commercial 0.64 um sensor (Refs. in the paper):
 the curves of the conventional pixels were digitized on a 2 nm grid, divided by the quantum efficiency of the
-photodiode model (crcam.constants.quantum_efficiency), smoothed by a Savitzky-Golay filter (11 points over
+photodiode model (routercam.constants.quantum_efficiency), smoothed by a Savitzky-Golay filter (11 points over
 22 nm, order 2), clipped to [0, 1] and scaled together so that the largest green value is 0.765 (0.85 x 0.9).
 The paper used these curves at the nine wavelengths rounded to four decimals; a CSV with those nine rows
 reproduces them exactly.  The objective of the 1 um designs used another set, the filters of a phone camera

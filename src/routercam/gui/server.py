@@ -173,7 +173,7 @@ def serve(project, port=8765, browser=True):
     httpd = make_server(project, port)
     atexit.register(project.stop_run)
     url = f"http://127.0.0.1:{httpd.server_address[1]}/"
-    print(f"crcam gui: {url}  (Ctrl+C stops it)", flush=True)
+    print(f"routercam gui: {url}  (Ctrl+C stops it)", flush=True)
     if browser:
         threading.Timer(0.5, webbrowser.open, (url,)).start()
     try:

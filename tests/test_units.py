@@ -7,7 +7,7 @@ import pytest
 import torch
 
 from conftest import WL, toy_density, write_crops, write_filters
-from crcam import constants, decoder, gain, materials, objective, pattern, pupil
+from routercam import constants, decoder, gain, materials, objective, pattern, pupil
 
 
 def test_materials():
@@ -96,8 +96,8 @@ def test_exposure_gain():
 
 def test_design_and_test_run(tmp_path):
     """Two design steps and the test of the result on the small stack, end to end, and the resume of the run."""
-    from crcam.design import DesignConfig, run
-    from crcam.evaluate import evaluate
+    from routercam.design import DesignConfig, run
+    from routercam.evaluate import evaluate
     crops = write_crops(tmp_path / "d.npz", 6, 3)
     filt = write_filters(tmp_path / "f.csv", 0.85)
     cfg = DesignConfig(layers_um=(0.25, 0.25), grid=32, orders=2, ds=0.2, steps=2, eval_stride=27, design_crops=str(crops),

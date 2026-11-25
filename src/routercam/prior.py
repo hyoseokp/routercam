@@ -11,7 +11,7 @@ The labeled-valid mask of the database is not used.  Measured:
   con    variance of the luminance contrast, mean over scenes;
   cl     [31, 31] correlation of c between wavelengths, from the cross power spectrum summed over the bins
          0.004-0.5 cycles per pixel with weight k dk.
-usage: python -m crcam.prior DAYLIGHT_DIR OUT_JSON
+usage: python -m routercam.prior DAYLIGHT_DIR OUT_JSON
 """
 import json
 import sys
@@ -79,7 +79,7 @@ def measure(root):
 
 
 def write_json(stats, path, provenance):
-    """Write alpha, con and cl in the format of crcam/prior_harvard.json (one row of cl per line)."""
+    """Write alpha, con and cl in the format of routercam/prior_harvard.json (one row of cl per line)."""
     rows = ",\n  ".join(json.dumps([float(v) for v in row]) for row in np.asarray(stats["cl"]))
     text = ("{\n"
             f' "provenance": {json.dumps(provenance)},\n'
@@ -94,5 +94,5 @@ def write_json(stats, path, provenance):
 if __name__ == "__main__":
     s = measure(sys.argv[1])
     write_json(s, sys.argv[2],
-               f"Harvard hyperspectral database, {s['nscenes']} daylight scenes (CZ_hsdb), crcam.prior.measure")
+               f"Harvard hyperspectral database, {s['nscenes']} daylight scenes (CZ_hsdb), routercam.prior.measure")
     print(f"alpha {s['alpha']:.4f}  con {s['con']:.4f}  scenes {s['nscenes']}")

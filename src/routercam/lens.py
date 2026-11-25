@@ -454,7 +454,7 @@ class IdealLens:
 
 
 def ideal_lens(efl, fno, stop_to_sensor=None):
-    """Perfect lens with the pupil of crcam.pupil.pupil_grid; same field(...) and sample(...) as a Lens."""
+    """Perfect lens with the pupil of routercam.pupil.pupil_grid; same field(...) and sample(...) as a Lens."""
     return IdealLens(efl, fno, stop_to_sensor)
 
 

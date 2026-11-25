@@ -1,7 +1,7 @@
 """Image-quality metrics as sensor teams report them, for a sensor given by its transfer functions in decoder form.
 
 A sensor images a synthetic scene (a ColorChecker chart, a flat gray patch or a slanted edge, as reflectance under an
-illuminant) through the machinery of crcam.decoder; the raw mosaic is processed by crcam.isp with white balance and a color
+illuminant) through the machinery of routercam.decoder; the raw mosaic is processed by routercam.isp with white balance and a color
 correction matrix calibrated for that sensor on the noise-free chart, the same way for the router and for the CFA.
 
   chart_de     CIEDE2000 of the patch colors after the color correction (accuracy) and mean CIEDE2000 per pixel (with noise)
@@ -9,7 +9,7 @@ correction matrix calibrated for that sensor on the noise-free chart, the same w
   snr10        exposure at which the luminance SNR is 10
   edge_sfr     spatial frequency response of the luminance from a slanted edge (ISO 12233), and MTF50
 
-Exposure is in photons per unit cell (2 x 2 pixels) on average over the scene, as elsewhere in crcam.  The chart reflectances
+Exposure is in photons per unit cell (2 x 2 pixels) on average over the scene, as elsewhere in routercam.  The chart reflectances
 are third-party data and are not included; load_chart reads them from a CSV (wavelength_nm, then 24 columns).
 """
 from __future__ import annotations
@@ -68,8 +68,8 @@ def edge_scene(angle_deg=5.0, low=0.2, high=0.8, illuminant=D65, oversample=8):
 
 
 class Camera:
-    """A sensor (transfer functions Hv, H0v in decoder form) imaging scenes, and its processing.  const: crcam.constants;
-    noise: crcam.decoder.SensorNoise."""
+    """A sensor (transfer functions Hv, H0v in decoder form) imaging scenes, and its processing.  const: routercam.constants;
+    noise: routercam.decoder.SensorNoise."""
 
     def __init__(self, const, Hv, H0v, noise=None, device="cpu"):
         self.const, self.Hv, self.H0v = const, Hv, H0v

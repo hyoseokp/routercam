@@ -17,7 +17,7 @@ Score     mean CIEDE2000 per output pixel against the image of the lens on the s
           the decoder as a 3 x 3 covariance of XYZ per pixel, and the mean CIEDE2000 over it is taken at fixed cubature points
           (DRAWS standard-normal vectors per pixel and their negatives, the same at every call), so it is deterministic and
           differentiable in H and H0.
-The constants (frequency grid, lens, prior, color matching, quantum efficiency) come from crcam.constants.
+The constants (frequency grid, lens, prior, color matching, quantum efficiency) come from routercam.constants.
 """
 from __future__ import annotations
 
@@ -77,7 +77,7 @@ def de00(l1, l2, eps=1e-20):
 @dataclasses.dataclass
 class SensorNoise:
     """Noise of a photodiode and its readout, charges in electrons.  The defaults are the model of the paper (shot noise and
-    the read noise of crcam.constants); every field is a setting of the sensor that the user chooses.
+    the read noise of routercam.constants); every field is a setting of the sensor that the user chooses.
 
     read          rms read noise (None: constants READ = 1.5 electrons)
     dark_current  electrons per second, and exposure_s the integration time in seconds: their product is the mean dark
@@ -163,7 +163,7 @@ def sensor_noise(spec):
 class Decoder:
     """Scenes, prior and score for one set of crops.
 
-    const: dict of crcam.constants; cubes [crop, 9, 128, 128] photon radiance and white [crop, 9] the mean spectrum of the
+    const: dict of routercam.constants; cubes [crop, 9, 128, 128] photon radiance and white [crop, 9] the mean spectrum of the
     scene of each crop; single: complex64 instead of complex128; chunk: crops per batch; draws: cubature vectors per pixel;
     noise: SensorNoise (None: the model of the paper), known to the decoder."""
 

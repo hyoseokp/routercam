@@ -4,7 +4,7 @@ import numpy as np
 import torch
 
 from conftest import toy_density, write_crops, write_filters
-from crcam import decoder, objective, pattern, pupil
+from routercam import decoder, objective, pattern, pupil
 
 
 def cplx(pair):

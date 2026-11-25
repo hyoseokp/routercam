@@ -13,9 +13,9 @@ import pytest
 import torch
 
 from conftest import toy_density
-from crcam import constants, evaluate, pupil, stacks
-from crcam.gui.model import Project
-from crcam.gui.server import make_server
+from routercam import constants, evaluate, pupil, stacks
+from routercam.gui.model import Project
+from routercam.gui.server import make_server
 
 
 @pytest.fixture()
@@ -153,7 +153,7 @@ def test_server(project):
         with urllib.request.urlopen(url + path) as r:
             return r.status, r.headers["Content-Type"], r.read()
     try:
-        assert get("/")[1].startswith("text/html") and b"crcam" in get("/")[2]
+        assert get("/")[1].startswith("text/html") and b"routercam" in get("/")[2]
         assert get("/app.js")[1] == "text/javascript"
         assert json.loads(get("/api/state")[2])["layers"] == 2
         assert json.loads(get("/api/field?x=0.3&y=0.4")[2])["cra"] == pytest.approx(25.0 * 0.5 / 3.0)

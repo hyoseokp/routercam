@@ -26,7 +26,7 @@ class StackSolver:
     pixel unit; grid: samples of a layer pattern per period and axis; orders: Fourier orders per axis; chunks: number of
     batches the solves are split into (memory only, the result does not depend on it).
 
-    below: fixed layers of other materials under the patterned layers, as (materials, layers) of crcam.stacks (label maps
+    below: fixed layers of other materials under the patterned layers, as (materials, layers) of routercam.stacks (label maps
     and thicknesses, top first), for example a spacer, color filters and an anti-reflection layer; eps_out: the medium under
     everything (default SiO2; silicon for the silicon photodiode models).  The field is then the one below these layers."""
 

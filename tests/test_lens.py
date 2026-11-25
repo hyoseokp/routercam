@@ -5,8 +5,8 @@ import numpy as np
 import pytest
 import torch
 
-from crcam import pupil
-from crcam.lens import GLASSES, LINE_C, LINE_D, LINE_F, Lens, Surface, example_doublet, example_triplet, ideal_lens
+from routercam import pupil
+from routercam.lens import GLASSES, LINE_C, LINE_D, LINE_F, Lens, Surface, example_doublet, example_triplet, ideal_lens
 
 WL = [0.45, 0.55, 0.65]
 

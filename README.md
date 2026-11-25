@@ -1,4 +1,4 @@
-# color-router-camera
+# RouterCam
 
 ![A lens pupil focused near the corner of a 4:3 sensor, and a magnified unit cell of the router with its layers shifted toward the optical axis](docs/hero.png)
 
@@ -43,24 +43,24 @@ The scenes and the filter curves are third-party data and are not included.
   and `CZ_hsdbi` (27 indoor scenes). Cut the crops of the design and of the test with
 
   ```python
-  from crcam.scenes import prepare_harvard
+  from routercam.scenes import prepare_harvard
   prepare_harvard("path/to/CZ_hsdb", "path/to/CZ_hsdbi", "data")   # data/design_crops.npz, data/test_crops.npz
   ```
 
   Three 128 x 128 crops per scene at the nine wavelengths; 51 design scenes (153 crops) and 25 test scenes (75 crops,
-  16 daylight and 9 indoor). The division of the scenes is fixed in `crcam.scenes`.
+  16 daylight and 9 indoor). The division of the scenes is fixed in `routercam.scenes`.
 * **CAVE database** (F. Yasuma et al., IEEE TIP 2010), optional, for a second set of test scenes:
-  `crcam.scenes.prepare_cave(root, "data/cave_crops.npz")` (needs Pillow).
+  `routercam.scenes.prepare_cave(root, "data/cave_crops.npz")` (needs Pillow).
 * **Filters of the CFA**: a CSV file with the header `wavelength_nm,R,G,B` that holds the transmission of the R, G and B
-  pixels of the CFA, the factor of all losses other than the photodiode included (`crcam.filters` describes how the
+  pixels of the CFA, the factor of all losses other than the photodiode included (`routercam.filters` describes how the
   curves of the paper were derived). The CFA inside the design objective and the CFA of the test can be different files.
 * **Scene prior**: the power-law exponent, contrast and spectral correlation of the decoder prior, measured on the
-  daylight scenes of the Harvard database, are included (`src/crcam/prior_harvard.json`); `python -m crcam.prior path/to/CZ_hsdb
+  daylight scenes of the Harvard database, are included (`src/routercam/prior_harvard.json`); `python -m routercam.prior path/to/CZ_hsdb
   prior.json` measures them again.
 
 ## Run
 
-Design (one GPU). `design.json` holds fields of `crcam.design.DesignConfig`; the defaults are the 16-layer router of 4 um on
+Design (one GPU). `design.json` holds fields of `routercam.design.DesignConfig`; the defaults are the 16-layer router of 4 um on
 1 um pixels:
 
 ```json
@@ -69,7 +69,7 @@ Design (one GPU). `design.json` holds fields of `crcam.design.DesignConfig`; the
 ```
 
 ```bash
-crcam design design.json runs/r16 --init start.npz     # start.npz: theta [16, 128, 128] (and a, beta); or --init 0.5
+routercam design design.json runs/r16 --init start.npz     # start.npz: theta [16, 128, 128] (and a, beta); or --init 0.5
 ```
 
 The run writes `history.json`, `theta.npz` (it resumes from there), `best_theta.npz` and `best_binary.npz`.
@@ -77,9 +77,9 @@ The run writes `history.json`, `theta.npz` (it resumes from there), `best_theta.
 Test of the thresholded design at the five rings of the standard test, the CFA curve at 29 exposures, and the gains:
 
 ```bash
-crcam evaluate runs/r16/best_binary.npz runs/r16/test.json --crops data/test_crops.npz --filters data/cfa.csv
-crcam evaluate runs/r16/best_binary.npz cfa_curve.json --crops data/test_crops.npz --filters data/cfa.csv --ladder --cfa-only
-crcam gain runs/r16/test.json cfa_curve.json
+routercam evaluate runs/r16/best_binary.npz runs/r16/test.json --crops data/test_crops.npz --filters data/cfa.csv
+routercam evaluate runs/r16/best_binary.npz cfa_curve.json --crops data/test_crops.npz --filters data/cfa.csv --ladder --cfa-only
+routercam gain runs/r16/test.json cfa_curve.json
 ```
 
 `--map` tests the 71 field points of the sensor map instead of the rings, `--on-filters` adds the router behind the CFA
@@ -87,8 +87,8 @@ filters. The same steps from Python:
 
 ```python
 import numpy as np
-from crcam import gain
-from crcam.evaluate import evaluate
+from routercam import gain
+from routercam.evaluate import evaluate
 
 z = np.load("runs/r16/best_binary.npz")
 test = evaluate(z["mask"], z["a"], [0.25] * 16, "data/test_crops.npz", "data/cfa.csv")
@@ -100,14 +100,14 @@ print(gain.summarize(test, curve)["gain"])
 ## Graphical interface
 
 ```bash
-crcam gui runs/r16                                      # a design run, also while it is running
-crcam gui runs/r16/best_binary.npz --layers 0.25x16     # a design file
-crcam gui --lens triplet                                # an empty stack behind the example triplet of crcam.lens
+routercam gui runs/r16                                      # a design run, also while it is running
+routercam gui runs/r16/best_binary.npz --layers 0.25x16     # a design file
+routercam gui --lens triplet                                # an empty stack behind the example triplet of routercam.lens
 ```
 
-![crcam gui with a 16-layer router: the lens and the sensor, the pixel at the selected sensor point with its layers moved toward the optical axis, the plane waves of the pupil colored by the photodiode that receives them, the light on the photodiode plane and the spectral response](docs/gui.png)
+![routercam gui with a 16-layer router: the lens and the sensor, the pixel at the selected sensor point with its layers moved toward the optical axis, the plane waves of the pupil colored by the photodiode that receives them, the light on the photodiode plane and the spectral response](docs/gui.png)
 
-`crcam gui` serves a page on http://127.0.0.1:8765 (this machine only) and opens it in the browser.
+`routercam gui` serves a page on http://127.0.0.1:8765 (this machine only) and opens it in the browser.
 
 * **Lens and sensor, in mm.** The elements of a lens prescription with its stop, or the stop of the ideal pupil, the
   sensor with the field points of the design, and the rays to a sensor point at the selected wavelength. A click on the
@@ -124,14 +124,14 @@ crcam gui --lens triplet                                # an empty stack behind 
   solver for the thresholded pattern at the selected point, as the test does, with the orders and the pupil grid of the
   ribbon. It gives the light on the photodiode plane at the nine wavelengths, for the whole pupil or for one plane wave,
   and the spectral response of the four photodiodes, drawn together for the devices that were solved at the point.
-* **Design run.** **Start** runs `crcam design` in a process of its own, or resumes the run of a folder, and the page
+* **Design run.** **Start** runs `routercam design` in a process of its own, or resumes the run of a folder, and the page
   follows the folder: objective, gain by exposure, shift coefficients and beta against the step, the layer patterns and
   the 3D stack as they change, and with "after each step" the solution as well. A run that was started elsewhere, for
   example on a GPU node, is followed in the same way when its folder is opened. The dialog designs the router pixel or
   the router on color filters (on silicon), and "Small demo" fills in a four-layer design on synthetic scenes that takes
   a few seconds per step on one CPU thread.
 
-![A design run followed in crcam gui: objective, gain by exposure, shift coefficients and beta against the step](docs/gui_run.png)
+![A design run followed in routercam gui: objective, gain by exposure, shift coefficients and beta against the step](docs/gui_run.png)
 
 The 3D views use three.js, which the page loads from a CDN, so the browser needs network access the first time. Solve
 runs on the CPU with up to four threads unless `--threads` says otherwise, or on the GPU from the device menu of the
@@ -156,27 +156,27 @@ ribbon, which is there when the CUDA kernels of spectra-rcwa can be compiled (to
 | Lens | `lens` | sequential ray tracing of a lens prescription: pupil, chief ray and optical path difference at a field point |
 | Processing | `isp` | raw mosaic, Malvar-He-Cutler demosaicing, white balance, 3 x 3 color correction matrix |
 | Image metrics | `metrics` | ColorChecker CIEDE2000 after color correction, luminance SNR and SNR10, slanted-edge SFR and MTF50 |
-| Interface | `gui` | the data of the views (geometry, rays, pupil, stack, solution, run history) and the local server of `crcam gui` |
+| Interface | `gui` | the data of the views (geometry, rays, pupil, stack, solution, run history) and the local server of `routercam gui` |
 
 ## Beyond the model of the paper
 
-The defaults reproduce the paper. The options below replace one assumption each, in the test (`evaluate`, `crcam evaluate`)
+The defaults reproduce the paper. The options below replace one assumption each, in the test (`evaluate`, `routercam evaluate`)
 and, where noted, in the design (`DesignConfig`).
 
-![What crcam simulates with these options: a ray-traced lens, the pupil seen from a pixel, the pixel stacks down to the silicon, sensor noise, processing and image metrics, and what is simplified or left out](docs/scope.png)
+![What routercam simulates with these options: a ray-traced lens, the pupil seen from a pixel, the pixel stacks down to the silicon, sensor noise, processing and image metrics, and what is simplified or left out](docs/scope.png)
 
-The figure is drawn from computed data: the example triplet of `crcam.lens`, the pupil of a corner pixel, cuts through a
+The figure is drawn from computed data: the example triplet of `routercam.lens`, the pupil of a corner pixel, cuts through a
 router pixel and a color-filter pixel on silicon with trenches, and a color chart through the noise and the processing.
 Its last rows list what the model simplifies and what it leaves out.
 
-**Pixel architecture** (`crcam.stacks.Pixel`). A back-illuminated pixel is built from parts, any of which can be left out:
+**Pixel architecture** (`routercam.stacks.Pixel`). A back-illuminated pixel is built from parts, any of which can be left out:
 microlenses, the multilayer router, dye color filters with an isolation grid, a spacer, an anti-reflection layer and
 silicon with deep-trench isolation. One description gives a conventional color-filter pixel, a router alone on silicon, or
 a router above color filters.
 
 ```python
-from crcam.stacks import Pixel
-from crcam.evaluate import evaluate
+from routercam.stacks import Pixel
+from routercam.evaluate import evaluate
 
 router_pixel = Pixel(spacer_um=1.25, dti_depth_um=3.0, dti_width_um=0.1)             # router | spacer | ARC | Si with trenches
 cfa_pixel = Pixel(microlens=True, filters=filters, grid_width_um=0.1, grid_index=1.25,  # microlens | filters + grid | ARC | Si
@@ -201,12 +201,12 @@ test = evaluate(mask, a, [0.25] * 16, "data/test_crops.npz", "data/cfa.csv", pho
 * The design takes `photodiode="column"` or `"volume"` and the layers of `pixel` under the router (spacer, filters, grid,
   anti-reflection layer) as fixed layers that the gradient passes through; `"dti"` is for the test.
 
-**Sensor noise** (`crcam.decoder.SensorNoise`; `noise=` in `evaluate` and `DesignConfig`, `--noise` on the command line).
+**Sensor noise** (`routercam.decoder.SensorNoise`; `noise=` in `evaluate` and `DesignConfig`, `--noise` on the command line).
 Every value is a setting of the sensor: `read` (electrons rms), `dark_current` (electrons per second) with `exposure_s`,
 `prnu` (relative), `dsnu` (electrons rms), `full_well` (electrons), `adc_gain` (electrons per digital number) and
 `adc_bits`. The decoder knows the noise; saturation limits the mean charge in the objective as well.
 
-**A real lens** (`crcam.lens`, `crcam.pupil.LensOptics`; `lens=` and `half_diagonal_mm=` in `DesignConfig`, `--lens` on the
+**A real lens** (`routercam.lens`, `routercam.pupil.LensOptics`; `lens=` and `half_diagonal_mm=` in `DesignConfig`, `--lens` on the
 command line). A lens prescription (spherical and even-asphere surfaces, glasses by index and Abbe number, a stop, clear
 apertures) is traced for every field point. The pupil seen from the pixel (with vignetting), the chief-ray angle and the
 optical path difference of every plane wave at every wavelength replace the ideal pupil: the plane waves keep their
@@ -214,16 +214,16 @@ uniform grid of direction sines, their weights follow from the pupil area, and e
 With `lens_lr > 0` the design updates the lens variables (`lens_variables`: curvatures, thicknesses, conics, aspheres)
 together with the router.
 
-**Processing and metrics as sensor teams report them** (`crcam.isp`, `crcam.metrics`, `crcam metrics`). Each sensor gets
+**Processing and metrics as sensor teams report them** (`routercam.isp`, `routercam.metrics`, `routercam metrics`). Each sensor gets
 its own white balance (from the gray patch) and color correction matrix (from the noise-free ColorChecker, white kept
 neutral). The metrics are the CIEDE2000 of the 24 patch colors and per pixel, the luminance SNR of an 18 % gray patch and
 the exposure where it is 10, and the slanted-edge SFR (ISO 12233) with MTF50. The ColorChecker reflectances are
 third-party data: give them as a CSV (wavelength_nm and 24 columns).
 
 ```bash
-crcam evaluate best_binary.npz test.json --crops data/test_crops.npz --filters data/cfa.csv --photodiode dti \
+routercam evaluate best_binary.npz test.json --crops data/test_crops.npz --filters data/cfa.csv --photodiode dti \
       --cfa-model stack --pixel router_pixel.json --cfa-pixel cfa_pixel.json --noise full_well=6000,prnu=0.01 --keep-transfer tf
-crcam metrics tf/H_router_0.npz tf/H_cfa_0.npz --chart data/colorchecker.csv --noise full_well=6000,adc_gain=0.25,adc_bits=14
+routercam metrics tf/H_router_0.npz tf/H_cfa_0.npz --chart data/colorchecker.csv --noise full_well=6000,adc_gain=0.25,adc_bits=14
 ```
 
 ## Conventions

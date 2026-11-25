@@ -106,7 +106,7 @@ def evaluate(mask, a, layers_um, test_crops, filters, fields=RINGS, weights=G.RI
              photodiode="plane", cfa_model="ideal", pixel=None, cfa_pixel=None, noise=None, optics=None, log=print):
     """Test of the binary pattern mask [L, N, N] with shift coefficients a [L].
 
-    test_crops: npz of the test crops; filters: CSV of the CFA filters (crcam.filters); fields: (chief-ray angle, azimuth)
+    test_crops: npz of the test crops; filters: CSV of the CFA filters (routercam.filters); fields: (chief-ray angle, azimuth)
     per field point, weighted by weights; exposures in photons per unit cell; cfa_only: score the CFA alone (the CFA curve);
     offsets, sub: overlay offsets of the layers (pattern.shift_rounded, model of the paper only); keep_transfer: a folder
     that receives the transfer functions in decoder form per field point; skip_failed: a field point the solver cannot take

@@ -14,7 +14,7 @@ color differences per field point), lens.json (the lens, when it is optimized wi
 
 The defaults are the model of the paper.  The settings photodiode, pixel, cfa_model, cfa_pixel, noise and lens design the
 router for a silicon pixel (stacks.Pixel), against a CFA pixel solved like it, with the noise of a given sensor and behind a
-given lens (crcam.lens); with lens_lr > 0 the lens variables are updated with the router.
+given lens (routercam.lens); with lens_lr > 0 the lens variables are updated with the router.
 """
 from __future__ import annotations
 
@@ -71,18 +71,18 @@ class DesignConfig:
     floor_db: float | None = 0.0
     bayer_weight: float = 1.0
     chunks: int = 1                                # batches of solves per field point (memory only)
-    noise: dict = dataclasses.field(default_factory=dict)   # fields of crcam.decoder.SensorNoise (full_well, dark_current, ...)
+    noise: dict = dataclasses.field(default_factory=dict)   # fields of routercam.decoder.SensorNoise (full_well, dark_current, ...)
     photodiode: str = "plane"                      # "plane" (the paper), or silicon: "column" (isolated) or "volume" (not)
-    pixel: dict = dataclasses.field(default_factory=dict)       # fields of crcam.stacks.Pixel for the layers under the router
+    pixel: dict = dataclasses.field(default_factory=dict)       # fields of routercam.stacks.Pixel for the layers under the router
     cfa_model: str = "ideal"                       # "ideal" (the paper) or "stack": the CFA pixel solved like the router
     cfa_pixel: dict = dataclasses.field(default_factory=dict)   # fields of stacks.Pixel for the CFA pixel
-    lens: str = ""                                 # JSON prescription of a lens (crcam.lens); empty: the ideal pupil
+    lens: str = ""                                 # JSON prescription of a lens (routercam.lens); empty: the ideal pupil
     half_diagonal_mm: float = 0.0                  # half diagonal of the sensor behind that lens
     cra_corner: float = 25.0                       # nominal chief-ray angle of the sensor corner (places the field points)
     lens_lr: float = 0.0                           # > 0: learning rate of the lens variables, optimized with the router
-    lens_variables: tuple = ("curvature",)         # which lens variables (crcam.lens.Lens.variables)
-    design_crops: str = ""                         # npz of the design crops (crcam.scenes)
-    filters: str = ""                              # CSV of the filters of the CFA inside the objective (crcam.filters)
+    lens_variables: tuple = ("curvature",)         # which lens variables (routercam.lens.Lens.variables)
+    design_crops: str = ""                         # npz of the design crops (routercam.scenes)
+    filters: str = ""                              # CSV of the filters of the CFA inside the objective (routercam.filters)
 
     @property
     def pixel_um(self):

@@ -131,7 +131,7 @@ class Project:
         self.version += 1
 
     def open(self, path, layers_um=None):
-        """Open a run folder of crcam design (config.json, history.json, theta.npz) or a design file (npz with mask
+        """Open a run folder of routercam design (config.json, history.json, theta.npz) or a design file (npz with mask
         [L, N, N] and a [L], or theta, a and beta); layers_um: the layer thicknesses of a design file."""
         path = Path(path)
         with self.lock:
@@ -167,7 +167,7 @@ class Project:
                 self.a = np.asarray(a, float)
 
     def set_optics(self, lens_path=None, half_mm=None):
-        """Another lens (a JSON prescription, "triplet" or "doublet" for the examples of crcam.lens, "" or None for the
+        """Another lens (a JSON prescription, "triplet" or "doublet" for the examples of routercam.lens, "" or None for the
         ideal pupil) and sensor size (half diagonal in mm)."""
         with self.lock:
             if lens_path in EXAMPLE_LENSES:
@@ -491,7 +491,7 @@ class Project:
                         steps=self.cfg.steps, exit=None if self.proc is None or running else self.proc.returncode, log=tail)
 
     def start_run(self, out_dir, config, init=0.5, device="cpu", synthetic=False, threads=1, on_filters=False):
-        """Start crcam design in a process of its own (or resume the run of out_dir) and watch its folder.  config: fields
+        """Start routercam design in a process of its own (or resume the run of out_dir) and watch its folder.  config: fields
         of DesignConfig; synthetic: write synthetic crops and filter curves into the folder and design with them;
         on_filters: design the router on color filters (device_pixel("router_cf")), which needs a silicon photodiode."""
         with self.lock:
@@ -520,7 +520,7 @@ class Project:
             env = dict(os.environ, OMP_NUM_THREADS=str(threads), MKL_NUM_THREADS=str(threads), PYTHONIOENCODING="utf-8",
                        PYTHONPATH=os.pathsep.join(p for p in sys.path if p))
             self.log = open(out / "run.log", "ab")
-            self.proc = subprocess.Popen([sys.executable, "-m", "crcam.cli", "design", str(out / "gui_config.json"), str(out),
+            self.proc = subprocess.Popen([sys.executable, "-m", "routercam.cli", "design", str(out / "gui_config.json"), str(out),
                                           "--init", str(init), "--device", device], stdout=self.log,
                                          stderr=subprocess.STDOUT, env=env)
             self.run_dir = out

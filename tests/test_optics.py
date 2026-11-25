@@ -6,7 +6,7 @@ import numpy as np
 import torch
 
 from conftest import toy_density, write_crops, write_filters
-from crcam import gain, lens, pupil
+from routercam import gain, lens, pupil
 
 
 def test_ideal_lens_gives_the_ideal_pupil():
@@ -26,8 +26,8 @@ def test_ideal_lens_gives_the_ideal_pupil():
 def test_test_and_design_behind_a_doublet(tmp_path):
     """The small stack behind the example doublet: the test runs with the aberrations of the lens, and two design steps
     with lens_lr > 0 move the curvatures of the lens together with the router."""
-    from crcam.design import DesignConfig, run
-    from crcam.evaluate import evaluate
+    from routercam.design import DesignConfig, run
+    from routercam.evaluate import evaluate
     crops = write_crops(tmp_path / "d.npz", 6, 3)
     filt = write_filters(tmp_path / "f.csv", 0.85)
     dbl = lens.example_doublet()

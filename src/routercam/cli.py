@@ -1,10 +1,10 @@
-"""Command line: crcam design | evaluate | gain | metrics | gui.
+"""Command line: routercam design | evaluate | gain | metrics | gui.
 
-  crcam design CONFIG.json OUT_DIR [--init START.npz | --init 0.5] [--device cpu]
-  crcam evaluate DESIGN.npz OUT.json --crops TEST.npz --filters CFA.csv [--layers 0.25x16] [--map] [--ladder] [--cfa-only]
-  crcam gain DESIGN_TEST.json CFA_CURVE.json
-  crcam metrics H_router_0.npz H_cfa_0.npz --chart CHART.csv [--noise full_well=6000,prnu=0.01,adc_gain=0.25,adc_bits=14]
-  crcam gui [RUN_DIR | DESIGN.npz] [--layers 0.25x16] [--lens LENS.json | triplet | doublet] [--half-diagonal 3] [--port 8765]
+  routercam design CONFIG.json OUT_DIR [--init START.npz | --init 0.5] [--device cpu]
+  routercam evaluate DESIGN.npz OUT.json --crops TEST.npz --filters CFA.csv [--layers 0.25x16] [--map] [--ladder] [--cfa-only]
+  routercam gain DESIGN_TEST.json CFA_CURVE.json
+  routercam metrics H_router_0.npz H_cfa_0.npz --chart CHART.csv [--noise full_well=6000,prnu=0.01,adc_gain=0.25,adc_bits=14]
+  routercam gui [RUN_DIR | DESIGN.npz] [--layers 0.25x16] [--lens LENS.json | triplet | doublet] [--half-diagonal 3] [--port 8765]
             [--threads N]
 """
 from __future__ import annotations
@@ -30,10 +30,10 @@ def _layers(text):
 
 
 def main(argv=None):
-    ap = argparse.ArgumentParser(prog="crcam", description="Color routers behind a camera lens: design and test.")
+    ap = argparse.ArgumentParser(prog="routercam", description="Color routers behind a camera lens: design and test.")
     sub = ap.add_subparsers(dest="cmd", required=True)
     d = sub.add_parser("design", help="optimize the layer patterns and shift coefficients")
-    d.add_argument("config", help="JSON with fields of crcam.design.DesignConfig")
+    d.add_argument("config", help="JSON with fields of routercam.design.DesignConfig")
     d.add_argument("out")
     d.add_argument("--init", required=True, help="npz with theta [L, N, N] (and a, beta), or a number for a uniform start")
     d.add_argument("--device", default=None)
@@ -55,27 +55,27 @@ def main(argv=None):
                         "dti (the trenches of --pixel)")
     e.add_argument("--cfa-model", default="ideal", choices=("ideal", "stack"),
                    help="ideal: the CFA of the paper; stack: microlens, dye filters and spacer solved like the router")
-    e.add_argument("--pixel", default=None, help="JSON with fields of crcam.stacks.Pixel for the pixel under the router")
-    e.add_argument("--cfa-pixel", default=None, help="JSON with fields of crcam.stacks.Pixel for the CFA pixel")
-    e.add_argument("--lens", default=None, help="JSON prescription of a lens (crcam.lens) instead of the ideal pupil")
+    e.add_argument("--pixel", default=None, help="JSON with fields of routercam.stacks.Pixel for the pixel under the router")
+    e.add_argument("--cfa-pixel", default=None, help="JSON with fields of routercam.stacks.Pixel for the CFA pixel")
+    e.add_argument("--lens", default=None, help="JSON prescription of a lens (routercam.lens) instead of the ideal pupil")
     e.add_argument("--half-diagonal", type=float, default=0.0, help="half diagonal of the sensor behind --lens, mm")
     e.add_argument("--keep-transfer", default=None, help="folder that receives the transfer functions in decoder form")
     e.add_argument("--noise", default="", help=NOISE_HELP)
     e.add_argument("--device", default=None)
     g = sub.add_parser("gain", help="exposure gains of a test against the CFA curve")
-    g.add_argument("test", help="JSON written by crcam evaluate for the design")
-    g.add_argument("curve", help="JSON written by crcam evaluate --ladder --cfa-only")
+    g.add_argument("test", help="JSON written by routercam evaluate for the design")
+    g.add_argument("curve", help="JSON written by routercam evaluate --ladder --cfa-only")
     m = sub.add_parser("metrics", help="chart color accuracy, luminance SNR, SNR10 and MTF50 of saved transfer functions")
-    m.add_argument("sensors", nargs="+", help="npz files with H and H0 in decoder form (crcam evaluate --keep-transfer)")
+    m.add_argument("sensors", nargs="+", help="npz files with H and H0 in decoder form (routercam evaluate --keep-transfer)")
     m.add_argument("--chart", required=True, help="CSV of the 24 ColorChecker reflectances (wavelength_nm, 24 columns)")
     m.add_argument("--noise", default="", help=NOISE_HELP)
     m.add_argument("--exposures", default="160,2560", help="exposures of the chart, photons per unit cell")
     u = sub.add_parser("gui", help="graphical interface in the browser: lens, sensor, pixel, pupil and a design run")
     u.add_argument("path", nargs="?", default=None,
-                   help="run folder of crcam design (it may be running), or a design file (mask and a, or theta)")
+                   help="run folder of routercam design (it may be running), or a design file (mask and a, or theta)")
     u.add_argument("--layers", default=None, help="layer thicknesses of a design file, as for evaluate")
     u.add_argument("--lens", default=None,
-                   help="JSON prescription of a lens, or triplet or doublet for the examples of crcam.lens")
+                   help="JSON prescription of a lens, or triplet or doublet for the examples of routercam.lens")
     u.add_argument("--half-diagonal", type=float, default=None, help="half diagonal of the sensor, mm")
     u.add_argument("--port", type=int, default=8765)
     u.add_argument("--threads", type=int, default=None,

@@ -94,7 +94,7 @@ class IdealOptics:
 
 
 class LensOptics:
-    """A real lens (crcam.lens.Lens, or lens.ideal_lens) in front of a sensor of half diagonal half_diagonal_mm.
+    """A real lens (routercam.lens.Lens, or lens.ideal_lens) in front of a sensor of half diagonal half_diagonal_mm.
 
     A field point is given as for IdealOptics, (nominal chief-ray angle, azimuth), and placed at the image height
     half_diagonal_mm tan(nominal) / tan(cra_corner), the image height of a sensor whose chief-ray angle is cra_corner at the

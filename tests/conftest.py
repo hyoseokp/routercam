@@ -1,4 +1,4 @@
-"""Small inputs shared by the tests: synthetic crops and filters (crcam.scenes, crcam.filters) and a two-layer stack at
+"""Small inputs shared by the tests: synthetic crops and filters (routercam.scenes, routercam.filters) and a two-layer stack at
 one field point."""
 import json
 from pathlib import Path
@@ -24,12 +24,12 @@ def toy_density(seed=5):
 
 
 def write_crops(path, n, seed):
-    from crcam.scenes import write_synthetic
+    from routercam.scenes import write_synthetic
     return write_synthetic(path, n, seed)
 
 
 def write_filters(path, scale=1.0):
-    from crcam.filters import write_synthetic
+    from routercam.filters import write_synthetic
     return write_synthetic(path, scale)
 
 
@@ -41,7 +41,7 @@ def ref():
 @pytest.fixture(scope="session")
 def toy():
     """Field of the two-layer stack: pupil grid, densities, amplitudes, unpatterned amplitudes and transfer model."""
-    from crcam import constants, pupil, solver, transfer
+    from routercam import constants, pupil, solver, transfer
     c = TOY
     sx, sy, iv, jv = pupil.pupil_grid(c["cra"], c["az"], c["ds"])
     sol = solver.StackSolver(sx, sy, c["layers"], grid=c["grid"], orders=c["orders"], spacer_um=c["spacer"], device="cpu")

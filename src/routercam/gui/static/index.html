@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>crcam</title>
+<title>RouterCam</title>
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="style.css">
 <script type="importmap">
@@ -12,9 +12,9 @@
 </head>
 <body>
 <header id="ribbon">
-  <div class="brand">crcam</div>
+  <div class="brand">RouterCam</div>
   <div class="group"><div class="buttons">
-      <button id="btnOpen" title="Open a run folder of crcam design or a design file">Open</button>
+      <button id="btnOpen" title="Open a run folder of routercam design or a design file">Open</button>
       <button id="btnOptics" title="Lens prescription and sensor size">Optics</button>
       <button id="btnPixel" title="Pixel architecture and photodiode model">Pixel</button>
     </div><div class="caption">Project</div></div>
@@ -84,7 +84,7 @@
 <footer id="status"><span id="statusText">ready</span><span id="progress"><i></i></span><span id="statusRight"></span></footer>
 
 <dialog id="dlgOpen"><form method="dialog"><h3>Open</h3>
-  <label>Run folder of crcam design, or a design file (npz with mask and a)
+  <label>Run folder of routercam design, or a design file (npz with mask and a)
     <input name="path" type="text" size="64" placeholder="D:/runs/design1"></label>
   <label>Layer thicknesses of a design file (um)<input name="layers" type="text" placeholder="0.25x16"></label>
   <menu><button value="cancel">Cancel</button><button value="ok" class="primary">Open</button></menu></form></dialog>
@@ -93,7 +93,7 @@
   <label>Lens <select name="kind"><option value="">ideal pupil (settings of the design)</option>
     <option value="triplet">example triplet, 5 mm f/4</option><option value="doublet">example doublet, 25 mm f/4</option>
     <option value="file">prescription file</option></select></label>
-  <label>Prescription (JSON of crcam.lens)<input name="lens" type="text" size="64"></label>
+  <label>Prescription (JSON of routercam.lens)<input name="lens" type="text" size="64"></label>
   <label>Half diagonal of the sensor (mm)<input name="half" type="number" step="0.1" min="0.1"></label>
   <menu><button value="cancel">Cancel</button><button value="ok" class="primary">Apply</button></menu></form></dialog>
 

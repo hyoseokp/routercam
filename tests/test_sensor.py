@@ -10,7 +10,7 @@ import pytest
 import torch
 
 from conftest import TOY, toy_density, write_crops, write_filters
-from crcam import constants, decoder, isp, materials as M, metrics, pupil, solver, stacks, transfer
+from routercam import constants, decoder, isp, materials as M, metrics, pupil, solver, stacks, transfer
 
 
 def test_silicon_against_thin_film():
@@ -110,7 +110,7 @@ def test_trenches_against_analytic_absorption():
 
 
 def test_evaluate_with_silicon_and_pixel_stacks(tmp_path):
-    from crcam.evaluate import evaluate
+    from routercam.evaluate import evaluate
     crops = write_crops(tmp_path / "c.npz", 3, 4)
     filt = write_filters(tmp_path / "f.csv", 0.85)
     mask = (toy_density() > 0.5)
@@ -184,7 +184,7 @@ def test_design_on_a_silicon_pixel(tmp_path):
     """Two design steps of a router above color filters on silicon, against the CFA pixel solved the same way, with the
     noise of a sensor; the gradient reaches the densities through the fixed layers below the router."""
     import json
-    from crcam.design import DesignConfig, run
+    from routercam.design import DesignConfig, run
     crops = write_crops(tmp_path / "d.npz", 6, 3)
     filt = write_filters(tmp_path / "f.csv", 0.85)
     cfg = DesignConfig(layers_um=(0.25, 0.25), grid=32, orders=2, ds=0.2, steps=2, eval_stride=27, design_crops=str(crops),

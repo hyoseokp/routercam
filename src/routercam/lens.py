@@ -1,12 +1,14 @@
 """Camera lens as a sequence of refracting surfaces traced by geometric rays, and its pupil seen from a sensor point.
 
 Lengths of the lens are in mm, wavelengths and optical path differences in um, angles in degrees.  The axis z points toward
-the sensor, which is the plane z = 0.  A ray direction is a unit vector (L, M, N) and (L, M) are its direction sines.  The
-object is at infinity.  Everything is float64 torch on the CPU and differentiable with respect to the lens variables
-(Lens.variables).
+the sensor, which is the plane z = 0.  A ray direction is a unit vector (L, M, N) and (L, M) are its direction sines.
+Everything is float64 torch on the CPU and differentiable with respect to the lens variables (Lens.variables).
 
-One scene point sends a collimated beam into the lens.  A ray of it that reaches the sensor at P with direction d, after the
-optical path length OPL from a plane wavefront of the beam, is a plane wave whose phase at the sensor point r0 is k0 W with
+The object is at infinity, or on the plane that the lens is focused on (Lens.focus): the whole lens then moves away from
+the sensor, as the lens of a phone camera does, and the rays of a field point start at a point of that plane.
+
+One scene point sends a beam into the lens.  A ray of it that reaches the sensor at P with direction d, after the optical
+path length OPL from a wavefront of the beam in front of the lens, is a plane wave whose phase at the sensor point r0 is k0 W with
 W = OPL + d . (r0 - P).  r0 is where the chief ray (through the center of the stop) of the reference wavelength lands, and
 the optical path difference of a direction is W minus W of the chief ray of the same wavelength.  It is zero for a perfect
 lens focused on the sensor, and -dz (1 - N) if the sensor is then moved away from the lens by dz.
@@ -24,7 +26,11 @@ LINE_D, LINE_F, LINE_C = 0.5875618, 0.4861327, 0.6562725      # um, the lines th
 GLASSES = {"N-BK7": (1.5168, 64.17), "N-SF2": (1.64769, 33.82), "F2": (1.62004, 36.37), "N-SK16": (1.62041, 60.32),
            "fused silica": (1.45846, 67.82), "PMMA": (1.4918, 57.44), "polycarbonate": (1.5855, 29.91),
            "cyclo-olefin": (1.531, 56.0)}             # (nd, vd)
+FOCUS_WL = 0.54         # um, the wavelength of the paraxial image that Lens.focus keeps on the sensor
 NEWTON = 12             # steps of the ray-surface intersection
+PHONE = {"sensor diagonal (mm)": (4.0, 17.0), "f-number": (1.4, 2.8), "entrance pupil diameter (mm)": (1.0, 5.0),
+         "largest element over the sensor diagonal": (0.3, 1.0), "length over the sensor diagonal": (0.5, 1.2),
+         "chief-ray angle at the corner (deg)": (0.0, 40.0)}      # ranges of the main cameras of phones (phone_sizes)
 DEGREE = 8              # total degree of the polynomials in the direction sines
 EVEN = [(i, j) for j in range(0, DEGREE + 1, 2) for i in range(DEGREE + 1 - j)]     # exponents (meridional, sagittal)
 ODD = [(i, j + 1) for j in range(0, DEGREE, 2) for i in range(DEGREE - j)]
@@ -66,6 +72,7 @@ class Lens:
         if sum(bool(s.stop) for s in surfaces) != 1:
             raise ValueError("exactly one surface must be the stop")
         self.name = name
+        self.object_distance = math.inf       # mm in front of the sensor: the plane the lens is focused on (focus)
         self.glasses = [tuple(s.glass) if isinstance(s.glass, (list, tuple)) else s.glass for s in surfaces]
         self.istop = [bool(s.stop) for s in surfaces].index(True)
         self.semi_diameter = torch.tensor([s.semi_diameter for s in surfaces], dtype=F64)
@@ -120,10 +127,63 @@ class Lens:
         b = (nd - 1.0) / (vd * (LINE_F ** -2 - LINE_C ** -2))
         return nd + b * (wl_um ** -2 - LINE_D ** -2)
 
+    def focus(self, distance=math.inf):
+        """Focus on the object plane at `distance` (mm in front of the sensor; inf: the lens as it is written).  The whole
+        lens moves away from the sensor by the shift that keeps the paraxial image of that plane (at FOCUS_WL) where the
+        paraxial image of infinity is, and the rays of a field point start at a point of the plane.  Returns the shift
+        (mm); ValueError if no position of the lens images the plane on the sensor."""
+        before, self.object_distance = self.object_distance, float(distance)
+        try:
+            with torch.no_grad():
+                return float(self._shift())
+        except ValueError:
+            self.object_distance = before
+            raise
+
+    def _shift(self):
+        """Shift of the lens away from the sensor (mm) for the present object distance, differentiable: zero of
+        shift - (l'(D - length - shift) - l'(inf)), with l'(s) the paraxial image distance behind the last surface of an
+        object s in front of the first, by Newton steps; the last one carries the derivatives."""
+        if not math.isfinite(self.object_distance):
+            return torch.zeros((), dtype=F64)
+        _, yl, nu, n = self._paraxial(FOCUS_WL)
+        room = self.object_distance - self._v["thickness"].sum()
+
+        def step(shift):
+            s = room - shift
+            den = nu[0] * s + nu[1]
+            g = shift + n * (yl[0] * s + yl[1]) / den - n * yl[0] / nu[0]
+            return shift - g / (1.0 + n * (yl[0] * nu[1] - nu[0] * yl[1]) / den ** 2)
+
+        with torch.no_grad():
+            shift = torch.zeros((), dtype=F64)
+            for _ in range(60):
+                new = step(shift)
+                done = bool((new - shift).abs() < 1e-13)
+                shift = new
+                if done or not bool(torch.isfinite(shift)):
+                    break
+            if not done or float(room - shift) <= 0.0 or float(shift) < 0.0:
+                raise ValueError(f"the lens cannot focus on a plane {self.object_distance:g} mm in front of the sensor")
+        return step(shift)
+
+    def focus_state(self):
+        """Paraxial data of the present focus (at FOCUS_WL): distance (mm in front of the sensor, inf), shift (mm, the
+        lens away from the sensor), magnification (image size over object size, negative: inverted) and working_fno
+        (1 / (2 n u) of the marginal ray from the object)."""
+        with torch.no_grad():
+            shift = float(self._shift())
+            ys, _, nu, _ = self._paraxial(FOCUS_WL)
+            inv = 0.0 if not math.isfinite(self.object_distance) else \
+                1.0 / (self.object_distance - float(self._v["thickness"].sum()) - shift)
+            u = float(nu[0] + nu[1] * inv)
+            fno = abs(float(ys[0] + ys[1] * inv) / (2.0 * float(self.semi_diameter[self.istop]) * u))
+        return dict(distance=self.object_distance, shift=shift, magnification=inv / u, working_fno=fno)
+
     def _vertices(self):
-        """z of the surface vertices (mm, negative: in front of the sensor)."""
+        """z of the surface vertices (mm, negative: in front of the sensor), at the present focus."""
         t = self._v["thickness"]
-        return -torch.flip(torch.cumsum(torch.flip(t, [0]), 0), [0])
+        return -torch.flip(torch.cumsum(torch.flip(t, [0]), 0), [0]) - self._shift()
 
     def _trace(self, o, d, wl_um, last=None):
         """Rays from o [n, 3] along d [n, 3] through the surfaces 0 .. last, or through all of them and on to the sensor.
@@ -255,10 +315,31 @@ class Lens:
                     entrance_pupil_position=b / a, entrance_pupil_diameter=2.0 * r / abs(a))
 
     def _start(self, x, y, theta):
-        """Origins on the plane of the first vertex and directions of rays of the beam at the field angle theta (rad)."""
-        z0 = float(self._vertices()[0])
+        """Origins on the plane of the first vertex and directions of rays of the beam at the field angle theta (rad): a
+        collimated beam, or the rays from the point of the object plane that the first vertex sees under theta."""
+        z0 = float(self._vertices().detach()[0])
         zero = torch.zeros_like(x)
-        return torch.stack([x, y, zero + z0], 1), torch.stack([zero + torch.sin(theta), zero, zero + torch.cos(theta)], 1)
+        o = torch.stack([x, y, zero + z0], 1)
+        if not math.isfinite(self.object_distance):
+            return o, torch.stack([zero + torch.sin(theta), zero, zero + torch.cos(theta)], 1)
+        dist = self.object_distance + z0
+        v = torch.stack([x + dist * torch.tan(theta), y, zero + dist], 1)
+        return o, v / v.norm(dim=1, keepdim=True)
+
+    def _lead(self, x, y, theta):
+        """Optical path (mm) to the origins of _start from the wavefront of the beam through the first vertex."""
+        if not math.isfinite(self.object_distance):
+            return x * torch.sin(theta)
+        dist = self.object_distance + float(self._vertices().detach()[0])
+        t = dist * torch.tan(theta)                     # |origin - object| - |vertex - object|, without the cancellation
+        return (x * x + y * y + 2.0 * x * t) / (torch.sqrt((x + t) ** 2 + y ** 2 + dist ** 2) + dist / torch.cos(theta))
+
+    def object_point(self, field_angle_deg):
+        """The object point (x, 0, z) (mm) of the field angle, or None for an object at infinity."""
+        if not math.isfinite(self.object_distance):
+            return None
+        dist = self.object_distance + float(self._vertices().detach()[0])
+        return -dist * math.tan(math.radians(field_angle_deg)), 0.0, -self.object_distance
 
     def _chief_miss(self, theta, x, wl_um):
         """x on the stop and x on the sensor of meridional rays that start at height x under the field angle theta."""
@@ -287,8 +368,16 @@ class Lens:
         raise ValueError(f"no chief ray lands at the image height {image_height} mm")
 
     def field_angle(self, image_height, wl_um=0.5876):
-        """Object field angle (deg) whose chief ray lands at image_height (mm)."""
+        """Object field angle (deg, seen from the first vertex) whose chief ray lands at image_height (mm)."""
         return math.degrees(self._chief(image_height, wl_um)[0])
+
+    def chief_ray_angle(self, image_height, wl_um=0.54):
+        """Chief-ray angle at the sensor (deg from its normal) of the point at image_height (mm), at the present focus."""
+        with torch.no_grad():
+            theta, xc, _ = self._chief(float(image_height), wl_um)
+            one = torch.ones(1, dtype=F64)
+            d = self._trace(*self._start(xc * one, 0.0 * one, theta * one), wl_um)[1]
+        return math.degrees(math.asin(float(d[0, 0])))
 
     def _aim(self, theta, tx, ty, wl_um, x0):
         """Start points (x, y) on the plane of the first vertex of rays of the beam at the field angle theta that meet the
@@ -350,7 +439,7 @@ class Lens:
         o, d = self._start(x.reshape(-1), y.reshape(-1), theta)
         p, d, opl, geom, clear, _ = self._trace(o, d, wl[:, None].expand(nw, m + 1).reshape(-1))
         r0 = torch.tensor([float(image_height), 0.0, 0.0], dtype=F64)
-        w = (x.reshape(-1) * torch.sin(theta) + opl + (d * (r0 - p)).sum(1)).reshape(nw, m + 1)
+        w = (self._lead(x.reshape(-1), y.reshape(-1), theta) + opl + (d * (r0 - p)).sum(1)).reshape(nw, m + 1)
         opd = (w[:, 1:] - w[:, :1]) * 1000.0
         sl, sm = d[:, 0].reshape(nw, m + 1), d[:, 1].reshape(nw, m + 1)
         geom = geom.reshape(nw, m + 1)[:, 1:] & found
@@ -451,6 +540,32 @@ class IdealLens:
         """Pupil seen from the sensor point at image_height (mm), as Lens.field; wl_ref_um and rays have no effect."""
         n_wl = torch.as_tensor(wavelengths_um, dtype=F64).numel()
         return IdealPupil(math.degrees(math.atan(image_height / self.stop_to_sensor)), 1.0 / (2.0 * self.fno), n_wl)
+
+
+def phone_sizes(lens, half_diagonal_mm):
+    """Sizes of a lens with its sensor against the ranges of phone cameras: [(name, value, low, high), ...] for the
+    names of PHONE.  A value outside its range marks a lens that is not a phone lens, or a sensor that does not match
+    it; the chief-ray angle is nan if no chief ray reaches the corner."""
+    par, diagonal = lens.paraxial(), 2.0 * half_diagonal_mm
+    clear = [float(s) for s in lens.semi_diameter if math.isfinite(float(s))]
+    before, cra = lens.object_distance, math.nan
+    lens.focus()
+    try:
+        cra = lens.chief_ray_angle(half_diagonal_mm)
+    except ValueError:
+        pass
+    lens.focus(before)
+    values = [diagonal, par["fno"], par["entrance_pupil_diameter"], 2.0 * max(clear) / diagonal,
+              sum(s.thickness for s in lens.surfaces) / diagonal, cra]
+    return [(name, value, *PHONE[name]) for name, value in zip(PHONE, values)]
+
+
+def example_phone():
+    """Phone lens of six plastic aspheric elements behind a stop at the front: focal length 5.1 mm, f/2.3, a field of
+    83 deg on a sensor of half diagonal 3.83 mm.  It is the cellphone lens of 80 deg of the DeepLens project
+    (github.com/vccimaging/DeepLens, Apache License 2.0), with the surfaces that carry a coefficient of r^2 written as
+    parabolas (lensdesign.read_surfaces)."""
+    return Lens.from_json(Path(__file__).parent / "phone6.json")
 
 
 def ideal_lens(efl, fno, stop_to_sensor=None):

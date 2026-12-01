@@ -64,7 +64,9 @@ class TransferModel:
     stack).
 
     weights, phase: intensity weight [n] of each plane wave and the phase [wavelength, n] (radians, a tensor that may carry
-    a gradient) that a real lens adds to it (pupil.LensOptics); by default the weights of the ideal pupil and no phase."""
+    a gradient) that a real lens adds to it (pupil.LensOptics); by default the weights of the ideal pupil and no phase.
+    defocus (an attribute, None or a number or tensor in um that may carry a gradient): the focus of the lens stands that
+    much farther from the photodiodes than dz says, which gives plane wave n the phase kz_n defocus."""
 
     def __init__(self, sx, sy, iv, jv, ds, cra, wavelengths_nm, orders, empty_amps, dz, kx, ky, spacer_um=1.25, period_um=2.0,
                  photodiode="plane", si_depth_um=3.0, dti_depth_um=0.0, back_reflection=0.0, weights=None, phase=None):
@@ -84,7 +86,7 @@ class TransferModel:
                        "B": (0.75 * P, 0.75 * P)}
         w = pupil_weights(sx, sy, cra) if weights is None else np.asarray(weights, float)
         self.c4 = float(w.sum())                                # relative illumination: cos^4 theta_c for the ideal pupil
-        self.phase = phase
+        self.phase, self.defocus = phase, None
         self.dA = (P / NG) ** 2
         self.area = P * P
         if photodiode not in ("plane", "column", "volume", "dti"):
@@ -138,7 +140,7 @@ class TransferModel:
             def tc(a, dt=cd):
                 return torch.as_tensor(a, device=dev, dtype=dt)
             self.k.append(dict(kx=tc(kxo), ky=tc(kyo), kz=tc(kz), prop=tc(prop, rd), kzin=tc(kzin, rd), ph=tc(ph), Ex=tc(ex_),
-                               bl=tc(bl), lens=tc(lens), detector=tc(det), ids=torch.as_tensor(np.stack(ids, -1), device=dev),
+                               bl=tc(bl), lens=tc(lens), detector=tc(det), kz0=tc(kz0, rd), ids=torch.as_tensor(np.stack(ids, -1), device=dev),
                                wts=tc(np.stack(wts, -1), rd), fs=fs, nx=tc(np.repeat(nodes, nf), rd),
                                ny=tc(np.tile(nodes, nf), rd),
                                gx=tc(kx, rd), gy=tc(ky, rd), zq=tc(np.exp(1j * kz[None] * zq[:, None, None, None])),
@@ -273,6 +275,8 @@ class TransferModel:
             cv = K[focus]
             if self.phase is not None:
                 cv = cv * torch.exp(1j * self.phase[j].to(cv.device))[None, :]
+            if self.defocus is not None and focus == "lens":
+                cv = cv * torch.exp(1j * K["kz0"] * self.defocus)[None, :]
             Hb, H0b = [], []
             for b in SITES:
                 Mn = ((cv[:, :, None] * Os[b] * cv.conj()[:, None, :]).sum(0) / 2).reshape(-1)

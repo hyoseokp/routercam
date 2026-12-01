@@ -2,9 +2,14 @@
 
 A Project is what the interface has open: the settings of a design (design.DesignConfig), the design itself (the densities
 and shift coefficients of a run folder, which may still be running, or a binary pattern), the pixel around the router, the
-optics and the size of the sensor.  Its methods return numbers, lists and base64 arrays that the server sends as JSON:
+optics and the size of the sensor.  Its methods return numbers, lists and base64 arrays that the server sends as JSON.
+Unless the settings or the user say otherwise, the views show a phone camera: the six-element lens of lens.example_phone
+where the settings have the ideal pupil, and silicon photodiodes with trenches where they have the photodiode plane of
+the paper (set_optics and set_pixel choose the ideal pupil and the plane).
 
-  lens_geometry   outlines of the lens elements, the stop and the sensor
+  lens_geometry   outlines of the lens elements, the stop and the sensor, the surfaces of the lens, its focus, its
+                  sizes against the ranges of phone cameras, and the lens that a design run started from when the
+                  run has changed it
   rays            ray paths from the scene to a point of the sensor
   field           the pupil seen from that point: plane waves, weights, wavefront error, chief ray, layer shifts
   stack           the pixel at that point as layers of material maps, for one of three devices: the router pixel, the
@@ -27,6 +32,7 @@ import os
 import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 import numpy as np
@@ -38,14 +44,16 @@ from .. import scenes, stacks
 from ..constants import load as load_constants
 from ..design import DesignConfig, filtered
 from ..evaluate import sensor_model, sensor_problem, solve_sensor
-from ..lens import Lens, example_doublet, example_triplet
+from ..lens import Lens, example_doublet, example_phone, example_triplet, phone_sizes
 from ..pupil import IdealOptics, LensOptics, design_pool, shift_tangent
 from ..solver import WAVELENGTHS_NM
 from ..transfer import SITES
 
 ASPECT = (0.8, 0.6)            # half width and half height of a 4:3 sensor over its half diagonal
 PIXEL_FIELDS = {f.name for f in dataclasses.fields(stacks.Pixel)}
-EXAMPLE_LENSES = {"triplet": (example_triplet, 1.8), "doublet": (example_doublet, 0.5)}     # with a half diagonal, mm
+EXAMPLE_LENSES = {"phone": (example_phone, 3.83), "triplet": (example_triplet, 1.8),
+                  "doublet": (example_doublet, 0.5)}     # with a half diagonal, mm
+VIEW_TRENCH_UM = 2.0           # depth of the trenches of the silicon pixel that the views show by default
 
 
 def default_threads():
@@ -71,6 +79,26 @@ def stop_samples(radius):
     return np.array(pts)
 
 
+def lens_data(lens):
+    """Of a lens: its glass elements as closed outlines [[r, z], ...] (mm, z = 0 at the sensor) to be turned around the
+    axis, the z of its vertices, its paraxial data and a row per surface."""
+    zv, radii, sags = (t.numpy() for t in lens.outline())
+    elements = []
+    for i, g in enumerate(lens.glasses[:-1]):
+        if g == "air":
+            continue
+        R = max(radii[i][-1], radii[i + 1][-1])
+        r = np.linspace(0.0, R, radii.shape[1])
+        front = np.interp(r, radii[i], sags[i]) + zv[i]
+        back = np.interp(r, radii[i + 1], sags[i + 1]) + zv[i + 1]
+        outline = np.r_[np.c_[r, front], np.c_[r[::-1], back[::-1]]]
+        elements.append(dict(outline=outline.tolist(), glass=str(g), index=float(lens.index(g, 0.5876)),
+                             z=[float(zv[i]), float(zv[i + 1])], radius=float(R)))
+    rows = [dict(curvature=s.curvature, thickness=s.thickness, conic=s.conic, aspheres=list(s.aspheres), glass=str(s.glass),
+                 stop=s.stop) for s in lens.surfaces]
+    return elements, zv, lens.paraxial(), rows
+
+
 class Job:
     """A computation that runs in its own thread: progress in [0, 1], then result or error; cancel asks it to stop."""
 
@@ -82,6 +110,8 @@ class Project:
     def __init__(self, half_mm=3.0):
         self.lock, self.compute = threading.RLock(), threading.Lock()
         self.half = float(half_mm)
+        self.focus = math.inf                               # mm in front of the sensor: the focus of the views
+        self.ideal, self.plane = False, False               # the user chose the ideal pupil, the photodiode plane
         self.run_dir, self.proc, self.log = None, None, None
         self.jobs, self.version = {}, 0
         self.configure(DesignConfig())
@@ -113,21 +143,36 @@ class Project:
         self.cfa_pixel = pixel(cfg.cfa_pixel, **{**dataclasses.asdict(self.pixel), "microlens": True,
                                                  "filters": self.filters, "spacer_um": 0.2})
         self.photodiode = cfg.photodiode
-        self.lens = lens
+        if cfg.photodiode == "plane" and not self.plane:
+            self.photodiode = "dti"
+            if self.pixel.dti_depth_um <= 0:
+                self.pixel = dataclasses.replace(self.pixel, dti_depth_um=VIEW_TRENCH_UM)
+                self.cfa_pixel = dataclasses.replace(self.cfa_pixel, dti_depth_um=VIEW_TRENCH_UM)
+            self.notes.append("pixel of the views: silicon photodiodes with trenches; the settings have the photodiode plane")
+        self.lens, self.lens_start, mtime = lens, None, {}
         if lens is None and cfg.lens:
-            saved = self.run_dir / "lens.json" if self.run_dir else None
-            path = saved if saved is not None and saved.exists() else Path(cfg.lens)
-            if path.exists():
-                self.lens = Lens.from_json(path)
+            saved, start = self.run_dir / "lens.json" if self.run_dir else None, Path(cfg.lens)
+            if saved is not None and saved.exists():        # the lens as the run left it, and the one it started from
+                mtime["lens.json"] = saved.stat().st_mtime_ns
+                self.lens = Lens.from_json(saved)
+                self.lens_start = Lens.from_json(start) if start.exists() else None
+            elif start.exists():
+                self.lens = Lens.from_json(start)
             else:
                 self.notes.append(f"lens file {cfg.lens} not found: the ideal pupil is shown")
+        elif lens is None and not self.ideal:
+            make, self.half = EXAMPLE_LENSES["phone"]
+            self.lens = make()
+            self.notes.append("optics of the views: the six-element phone lens; the settings have the ideal pupil")
         if cfg.half_diagonal_mm > 0:
             self.half = cfg.half_diagonal_mm
+        self.focus = cfg.focus_distance_mm or math.inf      # the views start at the focus of the design
         self.set_lens(self.lens)
         self.theta, self.beta, self.step = None, cfg.beta0, None
+        self.focus_above = cfg.focus_above_um               # um above the stack; a run that moves it writes its own
         self.mask = np.zeros((len(cfg.layers_um), cfg.grid, cfg.grid), bool)
         self.a = np.asarray(cfg.heights(), float)
-        self.hist, self.mtime = [], {}
+        self.hist, self.mtime = [], mtime
         self.version += 1
 
     def open(self, path, layers_um=None):
@@ -177,18 +222,36 @@ class Project:
                 self.lens = Lens.from_json(lens_path) if lens_path else None
             if half_mm:
                 self.half = float(half_mm)
+            self.lens_start, self.focus, self.ideal = None, math.inf, self.lens is None
             self.set_lens(self.lens)
             self.version += 1
 
+    def set_focus(self, distance_mm=None):
+        """Focus the lens on the object plane at distance_mm in front of the sensor (None or 0: infinity).  The layers of
+        the pixel keep the shift of the focus of the design (focus_distance_mm of the settings)."""
+        with self.lock:
+            if self.lens is None:
+                raise ValueError("the ideal pupil has no focus: choose a lens (Optics)")
+            before, self.focus = self.focus, float(distance_mm) if distance_mm else math.inf
+            try:
+                self.set_lens(self.lens)
+            except ValueError:
+                self.focus = before
+                self.set_lens(self.lens)
+                raise
+            self.version += 1
+
     def set_lens(self, lens):
-        """The optics of the lens (None: the ideal pupil) and the pupil grid of the views: that of the settings, or for a
-        lens whose pupil is small against it, a quarter of the extent of the pupil on the axis."""
+        """The optics of the lens (None: the ideal pupil) at the focus of the views, and the pupil grid of the views:
+        that of the settings, or for a lens whose pupil is small against it, a quarter of the extent of the pupil on the
+        axis."""
         c = self.cfg
         self.lens, self.ds = lens, c.ds
         if lens is None:
             self.optics = IdealOptics(c.na)
             return
-        self.optics = LensOptics(lens, self.half, c.cra_corner)
+        self.optics = LensOptics(lens, self.half, c.cra_corner, focus_mm=self.focus,
+                                 layout_focus_mm=c.focus_distance_mm or math.inf)
         if self.run_dir is None:
             self.ds = min(c.ds, round(lens.field(0.0, [0.54]).extent / 4, 4))
 
@@ -205,7 +268,7 @@ class Project:
             if photodiode:
                 if photodiode not in ("plane", "column", "volume", "dti"):
                     raise ValueError("photodiode must be plane, column, volume or dti")
-                self.photodiode = photodiode
+                self.photodiode, self.plane = photodiode, photodiode == "plane"
             self.version += 1
 
     def device_pixel(self, device):
@@ -245,6 +308,7 @@ class Project:
                         photodiode=self.photodiode, pixel={**px, "filters": self.pixel.filters is not None},
                         cfa_pixel={**cpx, "filters": self.cfa_pixel.filters is not None},
                         filters=np.asarray(self.filters).tolist(), lens=self.lens.name if self.lens is not None else None,
+                        focus=self.focus if math.isfinite(self.focus) else None,
                         run_dir=str(self.run_dir) if self.run_dir else None, version=self.version,
                         devices=["cpu"] + (["cuda"] if self.cuda() else []), threads=torch.get_num_threads(),
                         pool=[list(p) for p in design_pool(c.pool, c.cra_corner)])
@@ -265,8 +329,14 @@ class Project:
         return self.optics.sample(self.point(x, y), ds or self.ds, WAVELENGTHS_NM)
 
     def lens_geometry(self):
-        """Sensor, stop and lens elements.  An element is a closed outline [[r, z], ...] (mm, z = 0 at the sensor) to be
-        turned around the axis."""
+        """Sensor, stop, lens elements and lens surfaces (lens_data) at the focus of the views; focus: that focus
+        (Lens.focus_state, distance None at infinity) and, when the lens has moved, the elements where infinity puts
+        them; start: the elements, surfaces and paraxial data of the lens that the design run started from, when the
+        run has changed the lens."""
+        with self.lock:
+            return self._lens_geometry()
+
+    def _lens_geometry(self):
         c = self.cfg
         out = dict(sensor=dict(half=self.half, width=2 * ASPECT[0] * self.half, height=2 * ASPECT[1] * self.half),
                    elements=[], cra_corner=c.cra_corner)
@@ -276,25 +346,35 @@ class Project:
                        stop=dict(z=-dist, radius=dist * math.tan(math.asin(c.na))))
             return out
         L = self.lens
-        zv, radii, sags = (t.numpy() for t in L.outline())
-        for i, g in enumerate(L.glasses[:-1]):
-            if g == "air":
-                continue
-            R = max(radii[i][-1], radii[i + 1][-1])
-            r = np.linspace(0.0, R, radii.shape[1])
-            front = np.interp(r, radii[i], sags[i]) + zv[i]
-            back = np.interp(r, radii[i + 1], sags[i + 1]) + zv[i + 1]
-            outline = np.r_[np.c_[r, front], np.c_[r[::-1], back[::-1]]]
-            out["elements"].append(dict(outline=outline.tolist(), glass=str(g), index=float(L.index(g, 0.5876)),
-                                        z=[float(zv[i]), float(zv[i + 1])], radius=float(R)))
-        par = L.paraxial()
-        out.update(ideal=False, name=L.name or "lens", length=float(-zv[0]), efl=par["efl"], fno=par["fno"],
-                   stop=dict(z=float(zv[L.istop]), radius=float(L.semi_diameter[L.istop])))
+        elements, zv, par, rows = lens_data(L)
+        out.update(ideal=False, name=L.name or "lens", elements=elements, surfaces=rows, length=float(-zv[0]),
+                   efl=par["efl"], fno=par["fno"], stop=dict(z=float(zv[L.istop]), radius=float(L.semi_diameter[L.istop])))
+        focus = L.focus_state()
+        if math.isfinite(self.focus):
+            L.focus()
+            focus["rest"] = [el["outline"] for el in lens_data(L)[0]]
+            L.focus(self.focus)
+        out["sizes"] = [dict(name=n, value=v if math.isfinite(v) else None, low=lo, high=hi, ok=bool(lo <= v <= hi))
+                        for n, v, lo, hi in phone_sizes(L, self.half)]
+        out["focus"] = {**focus, "distance": self.focus if math.isfinite(self.focus) else None,
+                        "layout": c.focus_distance_mm or None}
+        if self.lens_start is not None:
+            try:
+                self.lens_start.focus(self.focus)
+            except ValueError:
+                self.lens_start.focus()
+            elements, _, par, rows = lens_data(self.lens_start)
+            out["start"] = dict(elements=[el["outline"] for el in elements], surfaces=rows, efl=par["efl"], fno=par["fno"])
         return out
 
     def rays(self, x, y, wavelength_nm=540.0):
         """Paths [[x, y, z], ...] (mm) of rays of the beam focused at the sensor point: the chief ray first, then two
-        rings of the stop; with a lens only the rays that pass every aperture."""
+        rings of the stop; with a lens only the rays that pass every aperture.  They come from the object point when
+        the lens is focused on a plane."""
+        with self.lock:
+            return self._rays(x, y, wavelength_nm)
+
+    def _rays(self, x, y, wavelength_nm):
         nominal, az = self.point(x, y)
         ca, sa = math.cos(math.radians(az)), math.sin(math.radians(az))
         geo = self.lens_geometry()
@@ -308,8 +388,14 @@ class Project:
             return dict(paths=paths, field_angle=math.degrees(math.acos(u[2])), wavelength=wavelength_nm)
         p, valid, theta = self.lens.ray_paths(math.hypot(x, y), pts, wavelength_nm / 1000.0)
         p = p.numpy()
-        d = np.array([math.sin(math.radians(theta)), 0.0, math.cos(math.radians(theta))])
-        p = np.concatenate([p[:, :1] - ext * d, p], 1)
+        obj = self.lens.object_point(theta)
+        if obj is None:
+            first = p[:, :1] - ext * np.array([math.sin(math.radians(theta)), 0.0, math.cos(math.radians(theta))])
+        else:                                               # toward the object point, as far as the drawing goes
+            v = p[:, :1] - np.array(obj)
+            n = np.linalg.norm(v, axis=-1, keepdims=True)
+            first = p[:, :1] - np.minimum(ext, n) * v / n
+        p = np.concatenate([first, p], 1)
         rot = np.stack([p[..., 0] * ca - p[..., 1] * sa, p[..., 0] * sa + p[..., 1] * ca, p[..., 2]], -1)
         keep = valid.numpy()
         keep[0] = True
@@ -320,9 +406,10 @@ class Project:
         illumination, the wavefront error in waves per wavelength (a lens) and the shift of every layer."""
         with self.lock:
             ps = self.sample(x, y, ds)
-            t = shift_tangent(ps.cra, ps.az)
+            t = shift_tangent(ps.shift_cra, ps.az)
             w = np.asarray(ps.weights, float)
             out = dict(x=x, y=y, nominal=self.point(x, y)[0], cra=float(ps.cra), az=float(ps.az), ds=float(ps.ds),
+                       shift_cra=float(ps.shift_cra),
                        n=len(ps.sx), sx=np.asarray(ps.sx).tolist(), sy=np.asarray(ps.sy).tolist(), weights=w.tolist(),
                        illumination=float(w.sum()), tangent=list(t), na=self.cfg.na,
                        shift_um=[[-float(a) * t[0], -float(a) * t[1]] for a in self.a])
@@ -341,7 +428,7 @@ class Project:
         with self.lock:
             c = self.cfg
             ps = self.sample(x, y)
-            t = shift_tangent(ps.cra, ps.az)
+            t = shift_tangent(ps.shift_cra, ps.az)
             px, has_router = self.device_pixel(device)
             router = (self.binary(), c.layers_um, self.a) if has_router else None
             silicon = self.photodiode != "plane"
@@ -366,7 +453,7 @@ class Project:
                 mats.append(dict(name=name, n=n.real, k=abs(n.imag)))
             return dict(device=device, layers=layers, materials=mats, grid=c.grid, period=c.period_um, height=st.height,
                         silicon=silicon, si_depth=px.si_depth_um if silicon else 0.0,
-                        focus=(st.top + c.focus_above_um) if router is not None else 0.0, cra=float(ps.cra),
+                        focus=(st.top + self.focus_above) if router is not None else 0.0, cra=float(ps.cra),
                         az=float(ps.az), photodiode=self.photodiode, version=self.version)
 
     def patterns(self):
@@ -400,7 +487,7 @@ class Project:
         nw = len(WAVELENGTHS_NM)
         chunks = min(4 * nw, nw * len(ps.sx))              # batches of solves, for the progress
         with self.compute, torch.no_grad():
-            pr = sensor_problem(ps, px, c.grid, router, mode, c.period_um, orders, c.focus_above_um, compute, chunks=chunks)
+            pr = sensor_problem(ps, px, c.grid, router, mode, c.period_um, orders, self.focus_above, compute, chunks=chunks)
             parts = []
             for k in range(chunks):
                 if job.cancel:
@@ -456,10 +543,11 @@ class Project:
     # ---- design run
 
     def refresh(self):
-        """Read history.json and theta.npz of the run folder if they changed (a file being written is read next time)."""
+        """Read history.json, theta.npz and lens.json (a run that moves its lens) of the run folder if they changed; a
+        file being written is read next time."""
         if self.run_dir is None:
             return
-        for name in ("history.json", "theta.npz"):
+        for name in ("history.json", "theta.npz", "lens.json"):
             f = self.run_dir / name
             try:
                 mt = f.stat().st_mtime_ns
@@ -467,17 +555,28 @@ class Project:
                     continue
                 if name == "history.json":
                     self.hist = json.loads(f.read_text())
+                elif name == "lens.json":
+                    lens = Lens.from_json(f)
+                    if self.lens_start is None:
+                        self.lens_start = self.lens                    # the lens that the run started from
+                    self.set_lens(lens)
+                    self.version += 1
                 else:
                     with np.load(f) as z:
                         self.theta, self.a = z["theta"].astype(np.float32), z["a"].astype(float)
                         self.step, self.beta = int(z["step"]), float(z["beta"])
+                        if "focus" in z.files:
+                            self.focus_above = self.cfg.focus_above_um + float(z["focus"])
+                        if "gap" in z.files and self.cfg.gap_lr > 0:        # a run that moves the gap under the router
+                            self.pixel = dataclasses.replace(self.pixel, gap_um=float(z["gap"]))
                     self.version += 1
                 self.mtime[name] = mt
             except (OSError, ValueError, EOFError, KeyError):
                 continue
 
     def run_state(self, since=0):
-        """The rows of history.json from index `since`, and the state of the run started from the interface."""
+        """The rows of history.json from index `since`, the state of the run started from the interface, the seconds
+        since the folder was written (age) and the mean seconds of the last steps (per_step)."""
         with self.lock:
             self.refresh()
             running = self.proc is not None and self.proc.poll() is None
@@ -486,7 +585,12 @@ class Project:
                 with open(self.run_dir / "run.log", "rb") as fh:
                     fh.seek(max(0, os.path.getsize(self.run_dir / "run.log") - 3000))
                     tail = fh.read().decode("utf8", "replace")
-            return dict(dir=str(self.run_dir) if self.run_dir else None, running=running, n=len(self.hist),
+            age = None                                  # seconds since the run wrote its history: a run elsewhere is alive
+            if self.run_dir is not None and (self.run_dir / "history.json").exists():
+                age = time.time() - (self.run_dir / "history.json").stat().st_mtime
+            took = [r["s"] for r in self.hist[-10:] if "s" in r]
+            return dict(dir=str(self.run_dir) if self.run_dir else None, running=running, n=len(self.hist), age=age,
+                        per_step=sum(took) / len(took) if took else None,
                         rows=self.hist[since:], version=self.version, step=self.step, beta=self.beta,
                         steps=self.cfg.steps, exit=None if self.proc is None or running else self.proc.returncode, log=tail)
 
@@ -497,6 +601,9 @@ class Project:
         with self.lock:
             if self.proc is not None and self.proc.poll() is None:
                 raise ValueError("a design run is already running")
+            moves = config.get("lens_lr", 0) > 0
+            if moves and (self.lens is None or not config.get("lens_variables")):
+                raise ValueError("lens_lr > 0 needs a lens (Optics) and at least one lens variable")
             out = Path(out_dir)
             out.mkdir(parents=True, exist_ok=True)
             d = dict(config)
@@ -510,7 +617,10 @@ class Project:
                 names = ("cf_um", "cf_index", "other_losses", "grid_width_um", "grid_index", "gap_um", "spacer_um", "arc")
                 d["pixel"] = {**{k: getattr(px, k) for k in names}, "filters": d.get("filters", "")}
             if self.lens is not None:                      # the lens of the project, as a file the run reads
-                self.lens.to_json(out / "lens_start.json")
+                start = out / "lens_start.json"
+                if not (moves and start.exists() and (out / "lens.json").exists()):   # a resumed run keeps its start
+                    self.lens.to_json(start)
+                d["focus_distance_mm"] = self.focus if math.isfinite(self.focus) else 0.0
                 d.update(lens=str(out / "lens_start.json"), half_diagonal_mm=self.half)
             cfg = config_from(d)
             for name, f in (("design crops", cfg.design_crops), ("filters", cfg.filters)):

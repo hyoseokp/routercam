@@ -70,6 +70,11 @@ def api_optics(p, q):
     return p.state()
 
 
+def api_focus(p, q):
+    p.set_focus(num(q, "distance"))
+    return p.state()
+
+
 def api_pixel(p, q):
     p.set_pixel(q.get("fields", {}), bool(q.get("cfa")), q.get("photodiode"))
     return p.state()
@@ -100,6 +105,7 @@ ROUTES = {
     "run": lambda p, q: p.run_state(int(q.get("since", 0))),
     "open": api_open,
     "optics": api_optics,
+    "focus": api_focus,
     "pixel": api_pixel,
     "start": api_start,
     "stop": api_stop,

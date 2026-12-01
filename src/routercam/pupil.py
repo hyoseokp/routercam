@@ -74,11 +74,14 @@ def strata(points, split=9.0):
 class PupilSample:
     """Plane waves of the pupil at one field point: direction sines sx, sy and grid offsets iv, jv on the grid of spacing
     ds; cra, az (deg) of the chief ray; weights [n] (intensity, relative illumination included); phase (None, or radians
-    [wavelength, n] that the lens adds to each plane wave: aberrations, a torch tensor that may carry a gradient)."""
+    [wavelength, n] that the lens adds to each plane wave: aberrations, a torch tensor that may carry a gradient);
+    shift_cra (deg): the chief-ray angle that the layers of the pixel are laid out for, cra unless the lens is now
+    focused at another distance than the one of the layout."""
 
-    def __init__(self, sx, sy, iv, jv, ds, cra, az, weights, phase=None):
+    def __init__(self, sx, sy, iv, jv, ds, cra, az, weights, phase=None, shift_cra=None):
         self.sx, self.sy, self.iv, self.jv, self.ds, self.cra, self.az = sx, sy, iv, jv, ds, cra, az
         self.weights, self.phase = weights, phase
+        self.shift_cra = cra if shift_cra is None else shift_cra
 
 
 class IdealOptics:
@@ -99,19 +102,41 @@ class LensOptics:
     A field point is given as for IdealOptics, (nominal chief-ray angle, azimuth), and placed at the image height
     half_diagonal_mm tan(nominal) / tan(cra_corner), the image height of a sensor whose chief-ray angle is cra_corner at the
     corner; the chief-ray angle that the pixel sees is then that of the lens.  Weights: uniform radiance over the pupil in
-    direction-sine space, normalized to unit sum on the axis, so that the relative illumination follows from the pupil
-    area.  Phase: 2 pi OPD / lambda of each plane wave."""
+    direction-sine space, normalized to unit sum on the axis of the lens focused at infinity, so that the relative
+    illumination follows from the pupil area.  Phase: 2 pi OPD / lambda of each plane wave.
 
-    def __init__(self, lens, half_diagonal_mm, cra_corner=25.0, wl_ref_um=0.54, rays=33):
+    focus_mm: the object plane that the lens is focused on (mm in front of the sensor, Lens.focus): the lens stands where
+    that focus puts it, and the plane waves, their weights and their phase are those of an object point there.
+    layout_focus_mm: the focus for which the layers of the pixel are laid out (default: focus_mm); the layer shift keeps
+    the chief ray of that focus (PupilSample.shift_cra) when the lens is focused elsewhere."""
+
+    def __init__(self, lens, half_diagonal_mm, cra_corner=25.0, wl_ref_um=0.54, rays=33, focus_mm=math.inf,
+                 layout_focus_mm=None):
         self.lens, self.half, self.corner, self.wl_ref, self.rays = lens, half_diagonal_mm, cra_corner, wl_ref_um, rays
+        self.focus = focus_mm
+        self.layout = focus_mm if layout_focus_mm is None else layout_focus_mm
         self.axis_area = None
+        if hasattr(lens, "focus"):
+            lens.focus(self.layout)
+            lens.focus(self.focus)
+        elif math.isfinite(self.focus) or math.isfinite(self.layout):
+            raise ValueError("this lens has no focus")
 
     def sample(self, point, ds, wavelengths_nm):
         import torch
         wl = [w / 1000.0 for w in wavelengths_nm]
-        if self.axis_area is None:
-            self.axis_area = float(self.lens.field(0.0, wl, self.wl_ref, self.rays).area)
         h = self.half * math.tan(math.radians(point[0])) / math.tan(math.radians(self.corner))
+        shift_cra = None
+        if hasattr(self.lens, "focus"):                   # the lens is left at the focus of this optics
+            if self.axis_area is None:
+                self.lens.focus(math.inf)
+                self.axis_area = float(self.lens.field(0.0, wl, self.wl_ref, self.rays).area)
+            if self.layout != self.focus:
+                self.lens.focus(self.layout)
+                shift_cra = self.lens.chief_ray_angle(h, self.wl_ref)
+            self.lens.focus(self.focus)
+        elif self.axis_area is None:
+            self.axis_area = float(self.lens.field(0.0, wl, self.wl_ref, self.rays).area)
         fp = self.lens.field(h, wl, self.wl_ref, self.rays)
         az = point[1]
         cx = float(fp.chief[0]) * math.cos(math.radians(az))
@@ -126,4 +151,4 @@ class LensOptics:
         w = weight[keep].detach().cpu().numpy() * ds * ds / self.axis_area
         phase = 2.0 * math.pi * opd[:, keep] / torch.as_tensor(wl, dtype=opd.dtype)[:, None]
         return PupilSample(gx.ravel()[sel] + cx, gy.ravel()[sel] + cy, iv - iv.min(), jv - jv.min(), ds, float(fp.cra_deg), az,
-                           w, phase)
+                           w, phase, shift_cra)

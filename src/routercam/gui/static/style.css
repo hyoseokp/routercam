@@ -48,6 +48,12 @@ aside#right { border-right: 0; border-left: 1px solid var(--line); width: 262px;
 #props table { border-collapse: collapse; width: 100%; }
 #props td { padding: 2px 8px; vertical-align: top; border-bottom: 1px solid #eef0f2; }
 #props td:first-child { color: var(--dim); width: 46%; }
+#props table.surf th { text-align: left; font-weight: 400; color: var(--dim); padding: 2px 4px; }
+#props table.surf td { padding: 2px 4px; }
+#props table.surf td:first-child { width: auto; white-space: nowrap; }
+#props .was { color: var(--dim); }
+#props table.surf td:first-child { white-space: normal; }
+#props tr.out td { color: #b3261e; }
 #props h4 { margin: 8px 8px 3px; font-size: 12px; }
 #props .note { margin: 6px 8px; color: #8a5a00; }
 
@@ -62,6 +68,7 @@ aside#right { border-right: 0; border-left: 1px solid var(--line); width: 262px;
 .tools { position: absolute; left: 8px; top: 24px; display: flex; gap: 9px; align-items: center; z-index: 3;
   background: rgba(255, 255, 255, .78); border: 1px solid var(--line); border-radius: 2px; padding: 2px 8px; }
 .tools label { display: flex; align-items: center; gap: 4px; }
+.tools.low { top: 44px; }
 .tools input[type=range] { width: 84px; }
 .scalebar { position: absolute; right: 12px; bottom: 10px; text-align: center; color: #26323d; pointer-events: none;
   z-index: 2; }

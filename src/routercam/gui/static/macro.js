@@ -106,6 +106,17 @@ export class MacroView {
       this.parts[`element ${i + 1}`] = g;
     });
     this.parts.lens = lens;
+    const dashed = (name, outlines, color) => {           // another state of the lens, as dashed outlines
+      const g = new THREE.Group();
+      for (const outline of outlines) {
+        const edge = [...outline, outline[0]];
+        g.add(line(edge.map(([r, z]) => P(0, r, z)), color, 0.9, true), line(edge.map(([r, z]) => P(0, -r, z)), color, 0.9, true));
+      }
+      lens.add(g);
+      this.parts[name] = g;
+    };
+    if (geo.start) dashed('start lens', geo.start.elements, 0xb0471d);          // where the design run started
+    if (geo.focus && geo.focus.rest) dashed('lens at infinity', geo.focus.rest, 0x4a5560);
 
     const pts = new Float32Array(pool.flatMap(([x, y]) => [-0.004 * s.half, x, y]));
     const pg = new THREE.BufferGeometry();

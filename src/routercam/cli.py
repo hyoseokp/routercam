@@ -1,9 +1,11 @@
-"""Command line: routercam design | evaluate | gain | metrics | gui.
+"""Command line: routercam design | evaluate | gain | metrics | lens | gui.
 
   routercam design CONFIG.json OUT_DIR [--init START.npz | --init 0.5] [--device cpu]
   routercam evaluate DESIGN.npz OUT.json --crops TEST.npz --filters CFA.csv [--layers 0.25x16] [--map] [--ladder] [--cfa-only]
   routercam gain DESIGN_TEST.json CFA_CURVE.json
   routercam metrics H_router_0.npz H_cfa_0.npz --chart CHART.csv [--noise full_well=6000,prnu=0.01,adc_gain=0.25,adc_bits=14]
+  routercam lens LENS.json [--elements 5] [--half-diagonal 3] [--fno 2] [--half-field 38] [--steps 600] [--start LENS.json]
+            [--surfaces SURFACES.json]
   routercam gui [RUN_DIR | DESIGN.npz] [--layers 0.25x16] [--lens LENS.json | triplet | doublet] [--half-diagonal 3] [--port 8765]
             [--threads N]
 """
@@ -11,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import math
 import sys
 
 import numpy as np
@@ -44,6 +47,8 @@ def main(argv=None):
     e.add_argument("--filters", required=True, help="CSV of the CFA filters")
     e.add_argument("--layers", default="0.25x16", help="layer thicknesses in um, top first: 0.25x16 or 0.25,0.5,...")
     e.add_argument("--spacer", type=float, default=1.25)
+    e.add_argument("--focus-above", type=float, default=None,
+                   help="lens focus above the top of the stack, um (default: 0.5 plus the focus of the design file)")
     e.add_argument("--period", type=float, default=2.0)
     e.add_argument("--map", action="store_true", help="the 71 field points of the sensor map instead of the five rings")
     e.add_argument("--ladder", action="store_true", help="the 29 exposures of the CFA curve instead of the six of the test")
@@ -59,6 +64,10 @@ def main(argv=None):
     e.add_argument("--cfa-pixel", default=None, help="JSON with fields of routercam.stacks.Pixel for the CFA pixel")
     e.add_argument("--lens", default=None, help="JSON prescription of a lens (routercam.lens) instead of the ideal pupil")
     e.add_argument("--half-diagonal", type=float, default=0.0, help="half diagonal of the sensor behind --lens, mm")
+    e.add_argument("--focus-distance", type=float, default=0.0,
+                   help="object plane that the lens of --lens is focused on, mm in front of the sensor (0: infinity)")
+    e.add_argument("--layout-focus-distance", type=float, default=None,
+                   help="focus distance for which the layers of the design were laid out (default: --focus-distance)")
     e.add_argument("--keep-transfer", default=None, help="folder that receives the transfer functions in decoder form")
     e.add_argument("--noise", default="", help=NOISE_HELP)
     e.add_argument("--device", default=None)
@@ -70,6 +79,16 @@ def main(argv=None):
     m.add_argument("--chart", required=True, help="CSV of the 24 ColorChecker reflectances (wavelength_nm, 24 columns)")
     m.add_argument("--noise", default="", help=NOISE_HELP)
     m.add_argument("--exposures", default="160,2560", help="exposures of the chart, photons per unit cell")
+    n = sub.add_parser("lens", help="a phone lens with a chosen number of elements: starting prescription and optimization")
+    n.add_argument("out", help="JSON prescription (routercam.lens) to write; its history goes beside it")
+    n.add_argument("--elements", type=int, default=5, help="plastic aspheric elements, each a group of its own")
+    n.add_argument("--half-diagonal", type=float, default=3.0, help="half diagonal of the sensor, mm")
+    n.add_argument("--fno", type=float, default=2.0)
+    n.add_argument("--half-field", type=float, default=38.0, help="half field of view, deg (sets the focal length)")
+    n.add_argument("--steps", type=int, default=600, help="steps of the optimization (0: the starting lens)")
+    n.add_argument("--start", default=None, help="JSON prescription to optimize instead of the starting lens")
+    n.add_argument("--surfaces", default=None,
+                   help="JSON file of surfaces at their positions (routercam.lensdesign.read_surfaces) to start from")
     u = sub.add_parser("gui", help="graphical interface in the browser: lens, sensor, pixel, pupil and a design run")
     u.add_argument("path", nargs="?", default=None,
                    help="run folder of routercam design (it may be running), or a design file (mask and a, or theta)")
@@ -110,12 +129,16 @@ def main(argv=None):
         if args.lens:
             from .lens import Lens
             from .pupil import LensOptics
-            optics = LensOptics(Lens.from_json(args.lens), args.half_diagonal)
+            layout = args.layout_focus_distance
+            optics = LensOptics(Lens.from_json(args.lens), args.half_diagonal, focus_mm=args.focus_distance or math.inf,
+                                layout_focus_mm=None if layout is None else layout or math.inf)
         fields = G.map_points() if args.map else RINGS
         weights = [1.0] * len(fields) if args.map else G.RING_W
         exposures = G.CFA_EXPOSURES if args.ladder else G.EXPOSURES
         res = evaluate(z["mask"], z["a"], _layers(args.layers), args.crops, args.filters, fields=fields, weights=weights,
                        exposures=exposures, spacer_um=args.spacer, period_um=args.period, seeds=args.seeds,
+                       focus_above_um=0.5 + (float(z["focus"]) if "focus" in z.files else 0.0)
+                       if args.focus_above is None else args.focus_above,
                        cfa_only=args.cfa_only, filters_on_router=args.on_filters, skip_failed=args.map, device=args.device,
                        photodiode=args.photodiode, cfa_model=args.cfa_model, keep_transfer=args.keep_transfer,
                        noise=args.noise or None, pixel=pixel(args.pixel, spacer_um=args.spacer),
@@ -147,6 +170,27 @@ def main(argv=None):
             de = [cam.chart_de(chart, p) for p in phis]
             print(f + "".join(f"  {a:14.2f}  {b:14.2f}" for a, b in de) +
                   f"  {20 * np.log10(cam.ysnr([40.0])[0]):10.2f}  {cam.snr10():5.1f}  {cam.edge_sfr()[2]:5.3f}")
+    elif args.cmd == "lens":
+        from .lens import Lens, phone_sizes
+        from .lensdesign import optimize, template
+        if args.surfaces:
+            from .lensdesign import read_surfaces
+            lens, half, err = read_surfaces(args.surfaces)
+            args.half_diagonal = half or args.half_diagonal
+            print(f"{lens.name}: half diagonal {args.half_diagonal:g} mm, largest error of a fitted sag {err:.2e} mm")
+        elif args.start:
+            lens = Lens.from_json(args.start)
+        else:
+            lens = template(args.elements, args.half_diagonal, args.fno, args.half_field)
+        hist = optimize(lens, args.half_diagonal, steps=args.steps, opening=1.0 if args.start or args.surfaces else 0.4,
+                        log=lambda r: print(json.dumps(r)) if r["step"] % 20 == 0 or not r["taken"] else None)
+        lens.to_json(args.out)
+        if hist:
+            print(f"opening reached: {hist[-1]['open']:.2f} of the stop and the field")
+        with open(str(args.out).replace(".json", "") + "_history.json", "w", encoding="utf8") as fh:
+            json.dump(hist, fh)
+        for name, value, low, high in phone_sizes(lens, args.half_diagonal):
+            print(f"{name}: {value:.3f} ({low:g} to {high:g}){'' if low <= value <= high else '  outside'}")
     elif args.cmd == "gui":
         import torch
         from .gui.model import Project, default_threads

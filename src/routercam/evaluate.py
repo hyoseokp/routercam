@@ -14,7 +14,8 @@ transmission of its filter (cfa_model "ideal").  Beyond it:
   cfa_model   "stack": the CFA as a pixel solved like the router (`cfa_pixel`, by default the architecture of `pixel` with
               microlenses, dye filters and a 0.2 um spacer)
   noise       decoder.SensorNoise: full well, dark current, non-uniformities, readout
-  optics      pupil.LensOptics: a real lens instead of the ideal pupil
+  optics      pupil.LensOptics: a real lens instead of the ideal pupil, focused at infinity or on an object plane; the
+              layers keep the shift of the focus they were laid out for
 """
 from __future__ import annotations
 
@@ -62,7 +63,7 @@ def sensor_problem(ps, pixel, grid, router=None, photodiode="column", period_um=
         mode = "volume"
     if mode != "dti":
         pixel = dataclasses.replace(pixel, dti_depth_um=0.0)
-    st = stacks.build(pixel, grid, period_um, router, shift_tangent(ps.cra, ps.az), silicon)
+    st = stacks.build(pixel, grid, period_um, router, shift_tangent(ps.shift_cra, ps.az), silicon)
     rmats, rlayers = stacks.reference(st.height, pixel.arc, silicon)
     out = permittivity("Si") if silicon else permittivity("SiO2")
     kw = dict(period_um=period_um, grid=grid, orders=orders, device=device, chunks=chunks)
@@ -155,7 +156,7 @@ def evaluate(mask, a, layers_um, test_crops, filters, fields=RINGS, weights=G.RI
                     sens["cfa"] = sensor_transfer(pr, amps, pr.ref_solver.field(pr.ref_layers), const, aux)[:3]
                 if not cfa_only:
                     if paper:
-                        r = PT.shift_rounded(mask, a, shift_tangent(ps.cra, ps.az), px, offsets, sub)
+                        r = PT.shift_rounded(mask, a, shift_tangent(ps.shift_cra, ps.az), px, offsets, sub)
                         H, H0, T = tm(solver.amplitudes(r))
                         qe = dec.qe
                     else:

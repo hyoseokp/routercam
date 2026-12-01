@@ -117,13 +117,15 @@ def dye(filters_row, thickness_um, n=1.6, other_losses=0.85):
     return eps
 
 
-def build(pixel, grid=128, period_um=2.0, router=None, t=(0.0, 0.0), silicon=True):
+def build(pixel, grid=128, period_um=2.0, router=None, t=(0.0, 0.0), silicon=True, under_router=False):
     """Stack of a pixel at a field point.
 
     router: None or (mask [L, N, N] with 1 = SiN, layer thicknesses [L] in um, shift coefficients a [L] in um), placed below
     the microlenses and above the filters; t: (tx, ty) = tan(theta_0) (cos psi, sin psi) of the field point
     (pupil.shift_tangent), layer j of the router moved by -a_j t and the microlenses and filters by their height;
     silicon: False leaves out the anti-reflection layer and the trenches (SiO2 below, the model of the paper).
+    under_router: the layers stand under a router that is solved apart from them (router None): the gap between the
+    router and the filters is kept.
     Returns a namespace with materials, layers, probe (index of the layer whose bottom is the silicon surface, or None),
     height (um of the stack above the silicon, anti-reflection layer included), top (um, the same without microlenses)
     names (one per material: "SiO2", "polymer", "air", "SiN", "dye R", ..., "grid", "ARC", "Si", "trench") and kinds (one
@@ -159,7 +161,7 @@ def build(pixel, grid=128, period_um=2.0, router=None, t=(0.0, 0.0), silicon=Tru
             moves.append(False)
             kinds.append("router")
     if pixel.filters is not None:
-        if router is not None and pixel.gap_um > 0:
+        if (router is not None or under_router) and pixel.gap_um > 0:
             layers.append((0, pixel.gap_um))
             moves.append(False)
             kinds.append("spacer")

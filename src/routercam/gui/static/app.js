@@ -7,9 +7,11 @@ import * as PL from './plots.js';
 
 const $ = (id) => document.getElementById(id);
 const SITE_COLOR = ['#c8463e', '#3f9e58', '#8bbf4a', '#3c62c8'];           // R, G2, G1, B
+const LENS_VARIABLES = ['curvature', 'thickness', 'conic', 'aspheres'];     // of routercam.lens.Lens.variables
 const DEVICE = { router: 'Router pixel', router_cf: 'Router on color filters', cfa: 'Color-filter pixel' };
 const DASH = { router: [5, 3], router_cf: [8, 2, 2, 2], cfa: [2, 2] };      // of a device that is not the one shown
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const timeText = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min` : `${Math.max(1, Math.round(s / 60))} min`);
 const floats = (b64) => new Float32Array(bytes(b64).buffer);
 const rad = Math.PI / 180;
 
@@ -63,6 +65,21 @@ function pupilField() {
   return s ? { ...S.field, sx: s.sx, sy: s.sy, weights: s.weights, n: s.n, ds: s.ds } : S.field;
 }
 
+// The focus slider is in diopters, 1000 / (distance of the object plane from the sensor in mm); 0 is infinity.
+const distanceText = (mm) => (!mm ? 'infinity' : mm >= 1000 ? `${(mm / 1000).toFixed(2)} m` : `${mm.toFixed(0)} mm`);
+function showFocus(mm = S.state.focus) {
+  const f = S.geo.focus;
+  $('focus').disabled = !S.state.lens;
+  $('focusText').textContent = !S.state.lens ? 'needs a lens (Optics)'
+    : distanceText(mm) + (f && f.distance && mm === S.state.focus ? `, lens ${(1000 * f.shift).toFixed(0)} um forward` : '');
+}
+
+function showLens(fit) {
+  const box = macro.setGeometry(S.geo, S.state.pool.map(sensorXY));
+  if (fit) macroVp.fit(box, macroVp.views.iso);
+  for (const [name, on] of Object.entries(S.hidden)) macro.setVisible(name, !on);
+}
+
 async function reload(fit = true) {
   S.state = await api('state');
   S.geo = await api('lens');
@@ -72,9 +89,9 @@ async function reload(fit = true) {
   $('orders').value = Math.min(c.orders, 6);
   $('ds').value = S.state.ds;
   $('compute').innerHTML = S.state.devices.map((d) => `<option>${d}</option>`).join('');
-  const box = macro.setGeometry(S.geo, S.state.pool.map(sensorXY));
-  if (fit) macroVp.fit(box, macroVp.views.iso);
-  for (const [name, on] of Object.entries(S.hidden)) macro.setVisible(name, !on);
+  showLens(fit);
+  $('focus').value = S.state.focus ? 1000 / S.state.focus : 0;
+  showFocus();
   const w = $('wavelengths');
   w.innerHTML = '';
   S.state.wavelengths.forEach((nm, j) => {
@@ -325,6 +342,9 @@ function drawLayers() {
 
 function drawRun() {
   const rows = S.rows.filter((r) => !r.skipped), x = rows.map((r) => r.step);
+  const moved = rows.filter((r) => r.lens);                         // steps of a run that changes the lens
+  const focused = rows.filter((r) => r.focus_um !== undefined);     // steps of a run that moves the focus height
+  $('runLens').style.display = moved.length || focused.length ? '' : 'none';
   const empty = S.runDir ? 'no step yet' : 'Open a run folder or start a design run';
   const scored = rows.filter((r) => r.score !== undefined);
   PL.lines($('runJ'), [{ x, y: rows.map((r) => r.J), color: '#1f6fb2', label: 'J of the step (two field points)' },
@@ -341,6 +361,18 @@ function drawRun() {
   { xlabel: 'step', ylabel: 'shift coefficient a (um)', empty, title: 'layers, top (dark) to bottom' });
   PL.lines($('runBeta'), [{ x, y: rows.map((r) => r.beta), color: '#6a3d9a', label: 'beta' },
     { x, y: rows.map((r) => r.s), color: '#8a8f96', label: 'seconds per step' }], { xlabel: 'step', empty, ymin: 0 });
+  if (!moved.length && focused.length) {
+    const gapped = rows.filter((r) => r.gap_um !== undefined);     // steps of a run that moves the gap under the router
+    PL.lines($('runLens'), [{ x: focused.map((r) => r.step), y: focused.map((r) => r.focus_um), color: '#1f6fb2',
+      label: 'lens focus above the stack' }, { x: gapped.map((r) => r.step), y: gapped.map((r) => r.gap_um), color: '#c8463e',
+      label: 'gap under the router' }], { xlabel: 'step', ylabel: 'um', empty });
+  }
+  if (!moved.length) return;
+  const from = S.geo.start || moved[0].lens, change = (k) => moved.map((r) => 100 * (r.lens[k] / from[k] - 1));
+  PL.lines($('runLens'), [{ x: moved.map((r) => r.step), y: change('efl'), color: '#1f6fb2', label: 'focal length' },
+    { x: moved.map((r) => r.step), y: change('fno'), color: '#c8463e', label: 'f-number', dash: [5, 3] }],
+  { xlabel: 'step', ylabel: 'change of the lens (%)', empty, zero: 0,
+    title: S.geo.start ? 'from the start of the run' : 'from the first step' });
 }
 
 // ---- model tree and properties
@@ -384,6 +416,8 @@ function tree() {
   node(t, 'Optics', { head: true });
   part('lens', S.geo.name, S.geo.ideal ? '' : `f/${S.geo.fno.toFixed(1)}`);
   S.geo.elements.forEach((el, i) => part(`element ${i + 1}`, `element ${i + 1}`, `${el.glass}, n ${el.index.toFixed(3)}`));
+  if (S.geo.start) part('start lens', 'lens at the start of the run', 'dashed');
+  if (S.geo.focus && S.geo.focus.rest) part('lens at infinity', 'lens focused at infinity', 'dashed');
   part('stop', 'aperture stop', `r ${S.geo.stop.radius.toFixed(3)} mm`);
   part('sensor', 'sensor', `${S.geo.sensor.width.toFixed(2)} x ${S.geo.sensor.height.toFixed(2)} mm`);
   part('field points', 'field points of the design', `${S.state.pool.length}`);
@@ -409,22 +443,60 @@ function tree() {
     { sw: S.stack.silicon ? '#858c95' : '#aeb8c2' });
 }
 
+// The surfaces of the lens; under a value that the design run has changed, the value at the start of the run.
+function surfaceTable() {
+  const g = S.geo, s0 = g.start ? g.start.surfaces : [];
+  const radius = (c) => (Math.abs(c) < 1e-12 ? 'plane' : (1 / c).toFixed(4));
+  const cell = (now, old) => now + (old !== undefined && old !== now ? `<br><span class="was">${old}</span>` : '');
+  const list = (a) => a.map((v) => v.toExponential(3)).join(', ');
+  const conic = g.surfaces.some((s, i) => s.conic || (s0[i] && s0[i].conic));
+  const head = ['', 'radius (mm)', 'thickness (mm)', conic ? 'conic' : null, 'medium'];
+  const body = g.surfaces.map((s, i) => {
+    const o = s0[i];
+    const tip = s.aspheres.some(Boolean) || (o && o.aspheres.some(Boolean))
+      ? ` title="aspheres ${list(s.aspheres)}${o ? `; at the start ${list(o.aspheres)}` : ''}"` : '';
+    const cells = [`${i + 1}${s.stop ? ' stop' : ''}`, cell(radius(s.curvature), o && radius(o.curvature)),
+      cell(s.thickness.toFixed(4), o && o.thickness.toFixed(4)),
+      conic ? cell(s.conic.toFixed(4), o && o.conic.toFixed(4)) : null, s.glass];
+    return `<tr${tip}>${cells.filter((v) => v !== null).map((v) => `<td>${v}</td>`).join('')}</tr>`;
+  });
+  return `<h4>Lens surfaces${g.start ? ' (below: at the start of the run)' : ''}</h4><table class="surf"><tr>`
+    + head.filter((h) => h !== null).map((h) => `<th>${h}</th>`).join('') + '</tr>' + body.join('') + '</table>';
+}
+
 function props() {
   const p = $('props');
   if (!S.state || !S.field) return;
   const rowsOf = (title, rows) => `<h4>${title}</h4><table>`
     + rows.filter(Boolean).map(([a, b]) => `<tr><td>${a}</td><td>${b}</td></tr>`).join('') + '</table>';
-  const f = S.field, c = S.state.config, st = S.stack, s = solution();
+  const f = S.field, c = S.state.config, st = S.stack, s = solution(), g0 = S.geo.start, fo = S.geo.focus;
+  const near = fo && fo.distance;                     // the lens is focused on a plane
+  const laid = Math.abs(f.shift_cra - f.cra) > 0.005 ? ` (layers laid out for ${f.shift_cra.toFixed(2)})` : '';
+  const was = (v, v0, digits) => v.toFixed(digits) + (g0 ? ` <span class="was">(start ${v0.toFixed(digits)})</span>` : '');
   let html = S.state.notes.map((n) => `<div class="note">${n}</div>`).join('');
   html += rowsOf('Sensor point', [['position', `${S.sel.x.toFixed(3)}, ${S.sel.y.toFixed(3)} mm`],
-    ['image height', `${Math.hypot(S.sel.x, S.sel.y).toFixed(3)} mm`], ['chief-ray angle', `${f.cra.toFixed(2)} deg`],
+    ['image height', `${Math.hypot(S.sel.x, S.sel.y).toFixed(3)} mm`], ['chief-ray angle', `${f.cra.toFixed(2)} deg${laid}`],
     ['azimuth', `${f.az.toFixed(1)} deg`], ['relative illumination', f.illumination.toFixed(3)],
     ['plane waves', `${f.n} (grid ${f.ds})`],
     f.opd_rms ? ['wavefront error', `${f.opd_rms[S.j].toFixed(3)} waves rms at ${wl()} nm`] : null]);
   html += rowsOf('Optics', [['lens', S.geo.name],
-    S.geo.ideal ? ['numerical aperture', c.na] : ['focal length', `${S.geo.efl.toFixed(3)} mm`],
-    S.geo.ideal ? null : ['f-number', S.geo.fno.toFixed(2)], ['stop radius', `${S.geo.stop.radius.toFixed(3)} mm`],
-    ['sensor half diagonal', `${S.state.half} mm`], ['chief ray at the corner', `${c.cra_corner} deg (nominal)`]]);
+    S.geo.ideal ? ['numerical aperture', c.na] : ['focal length', `${was(S.geo.efl, g0 && g0.efl, g0 ? 4 : 3)} mm`],
+    S.geo.ideal ? null : ['f-number', was(S.geo.fno, g0 && g0.fno, g0 ? 4 : 2)],
+    ['stop radius', `${S.geo.stop.radius.toFixed(3)} mm`],
+    fo ? ['focus', near ? `${distanceText(fo.distance)} from the sensor` : 'infinity'] : null,
+    near ? ['lens moved', `${(1000 * fo.shift).toFixed(1)} um toward the object`] : null,
+    near ? ['magnification', fo.magnification.toFixed(4)] : null,
+    near ? ['working f-number', fo.working_fno.toFixed(3)] : null,
+    fo && (fo.layout || null) !== fo.distance ? ['layers laid out for', `focus at ${distanceText(fo.layout)}`] : null,
+    ['sensor half diagonal', `${S.state.half} mm`], ['chief ray at the corner', `${c.cra_corner} deg (nominal)`],
+    !S.geo.ideal && c.lens_lr > 0 ? ['optimized with the router', c.lens_variables.join(', ')] : null]);
+  if (S.geo.sizes) {                                    // the lens and its sensor against the ranges of phone cameras
+    const out = S.geo.sizes.filter((q) => !q.ok).length;
+    html += `<h4>Phone camera ranges${out ? ` (${out} outside)` : ''}</h4><table class="surf">`
+      + S.geo.sizes.map((q) => `<tr${q.ok ? '' : ' class="out"'}><td>${q.name}</td>`
+        + `<td>${q.value === null ? 'none' : q.value.toFixed(2)}</td><td>${q.low} to ${q.high}</td></tr>`).join('') + '</table>';
+  }
+  if (S.geo.surfaces) html += surfaceTable();
   if (st) {
     html += rowsOf('Pixel', [['shown', DEVICE[S.device].toLowerCase()],
       ['photodiode model', st.photodiode], ['unit cell', `${st.period} um (2 x 2 pixels)`],
@@ -448,7 +520,10 @@ function props() {
   }
   const last = S.rows.filter((r) => !r.skipped).pop();
   if (S.runDir) {
-    html += rowsOf('Design run', [['folder', S.runDir], ['state', S.running ? 'running' : 'not running'],
+    const state = S.running ? 'running' : S.followed
+      ? `running elsewhere (folder written ${Math.round(S.progress.age)} s ago)` : 'not running';
+    html += rowsOf('Design run', [['folder', S.runDir], ['state', state],
+      S.progress && S.progress.left ? ['time left', S.progress.left] : null,
       ['step', last ? `${last.step + 1} of ${c.steps}` : 'none yet'], last ? ['J', last.J.toFixed(3) + ' dB'] : null,
       last ? ['beta', last.beta.toFixed(0)] : null, last && last.s ? ['seconds per step', last.s] : null,
       ['layers', `${S.state.layers} x ${c.layers_um[0]} um`], ['orders, pupil grid', `${c.orders}, ${c.ds}`]]);
@@ -471,21 +546,34 @@ async function poll() {
     S.running = r.running;
     const badge = $('runBadge');
     const last = S.rows.filter((q) => !q.skipped).pop();
-    badge.textContent = r.running ? `running, step ${last ? last.step + 1 : 0} of ${r.steps}`
-      : r.dir ? (r.exit ? `stopped (exit ${r.exit})` : `step ${last ? last.step + 1 : 0} of ${r.steps}`) : 'no run';
-    badge.className = 'badge' + (r.running ? ' running' : r.exit ? ' failed' : '');
+    const done = last ? last.step + 1 : 0;
+    // a run that another machine writes into the folder: its history was written in the last ten minutes
+    S.followed = !r.running && !!r.dir && r.age !== null && r.age < 600 && done < r.steps;
+    const live = r.running || S.followed;
+    const left = live && r.per_step ? `, ${timeText((r.steps - done) * r.per_step)} left` : '';
+    S.progress = { left: left.slice(2), age: r.age };
+    badge.textContent = live ? `${r.running ? 'running' : 'following'}, step ${done} of ${r.steps} `
+      + `(${Math.round(100 * done / r.steps)} %)${left}`
+      : r.dir ? (r.exit ? `stopped (exit ${r.exit})` : `step ${done} of ${r.steps}`) : 'no run';
+    badge.className = 'badge' + (live ? ' running' : r.exit ? ' failed' : '');
+    $('statusRight').textContent = live ? `design run: step ${done} of ${r.steps}${left}` : '';
     $('btnStop').disabled = !r.running;
     $('btnRun').disabled = r.running;
     $('log').textContent = r.log;
-    if (grew || was !== r.running) {
+    if (grew || was !== r.running || S.followed) {
       drawRun();
       props();
       if (last && last.fields) macro.setActive(last.fields.map(sensorXY));
     }
     if (r.version !== S.version) {
       S.version = r.version;
+      const moves = S.state.lens && S.state.config.lens_lr > 0;       // the run changes the lens: the optics follow
+      if (moves) {
+        S.geo = await api('lens');
+        showLens(false);
+      }
       await loadPatterns();
-      await refreshStack();
+      if (moves) await select(S.sel.x, S.sel.y); else await refreshStack();
       tree();
       if ($('autoSolve').checked && !S.solving && S.running) solve();
     }
@@ -551,11 +639,15 @@ $('btnRun').onclick = () => dialog('dlgRun', (e) => {
   e.threads.value = S.state.threads;
   e.noise.value = Object.keys(c.noise).length ? JSON.stringify(c.noise) : '';
   e.synthetic.checked = !c.design_crops;
+  e.lensRun.disabled = !S.state.lens;                               // the ideal pupil has no lens variables
+  e.lens_lr.value = S.state.lens ? c.lens_lr : 0;
+  for (const k of LENS_VARIABLES) e['lens_' + k].checked = c.lens_variables.includes(k);
 }, async (e) => {
   const config = { ...S.state.config, layers_um: Array(+e.nlayers.value).fill(+e.thick.value), grid: +e.grid.value,
     orders: +e.orders.value, ds: +e.ds.value, steps: +e.steps.value, pool: +e.pool.value, photodiode: e.photodiode.value,
     cfa_model: e.cfa_model.value, pixel: {}, design_crops: e.design_crops.value.trim(), filters: e.filters.value.trim(),
-    noise: e.noise.value.trim() ? JSON.parse(e.noise.value) : {} };
+    noise: e.noise.value.trim() ? JSON.parse(e.noise.value) : {}, lens_lr: e.lensRun.disabled ? 0 : +e.lens_lr.value,
+    lens_variables: LENS_VARIABLES.filter((k) => e['lens_' + k].checked) };
   await api('start', { out: e.out.value.trim(), config, init: +e.init.value, device: e.device.value.trim() || 'cpu',
     threads: +e.threads.value, synthetic: e.synthetic.checked, on_filters: e.design.value === 'router_cf' }, true);
   S.rows = [];
@@ -574,6 +666,23 @@ $('btnStop').onclick = async () => {
   try { await api('stop', {}, true); status('design run stopped'); } catch (e) { fail(e); }
 };
 $('btnSolve').onclick = solve;
+$('focus').oninput = () => showFocus(+$('focus').value ? 1000 / +$('focus').value : null);
+$('focus').onchange = async () => {
+  const d = +$('focus').value;
+  try {
+    S.state = await api('focus', { distance: d ? 1000 / d : '' }, true);
+    S.version = S.state.version;
+    S.geo = await api('lens');
+    S.sols = {};                                          // the solutions were those of the other focus
+    showLens(false);
+    await select(S.sel.x, S.sel.y);
+    status(`focused at ${distanceText(S.state.focus)}`);
+  } catch (e) {
+    fail(e);
+    $('focus').value = S.state.focus ? 1000 / S.state.focus : 0;
+  }
+  showFocus();
+};
 $('device').onchange = async () => {
   S.device = $('device').value;
   S.layer = -1;

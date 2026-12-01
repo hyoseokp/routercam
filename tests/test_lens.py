@@ -1,4 +1,5 @@
 """Checks of the lens model against paraxial and third-order formulas and exactly stigmatic surfaces."""
+import json
 import math
 
 import numpy as np
@@ -226,6 +227,86 @@ def test_gradient():
         num.append((val[0] - val[1]) / (2 * eps))
     num = torch.tensor(num, dtype=torch.float64)
     assert float(num.abs().min()) > 1.0 and float(((grad - num) / num).abs().max()) < 1e-4
+
+
+def test_focus():
+    """Focus on an object plane: the lens moves by the shift of the paraxial image (Newton's relation x x' = f^2 within
+    the thickness of the lens), the cone at the sensor narrows to the working f-number N (1 - m), the chief ray of an
+    off-axis point comes in less steeply, the beam stays in focus, and a far plane is infinity."""
+    L = example_triplet()
+    wl = [0.54]
+    inf = {h: L.field(h, wl) for h in (0.0, 1.8)}
+    par = L.paraxial(0.54)
+    length = sum(s.thickness for s in L.surfaces)
+    shift = L.focus(100.0)
+    st = L.focus_state()
+    assert shift == pytest.approx(par["efl"] ** 2 / (100.0 - length - shift - par["efl"]), rel=0.03) and st["shift"] == shift
+    assert st["working_fno"] == pytest.approx(par["fno"] * (1.0 - st["magnification"]), rel=2e-3)
+    assert -0.06 < st["magnification"] < -0.05 and float(L._vertices()[0]) == pytest.approx(-length - shift)
+    near = {h: L.field(h, wl) for h in (0.0, 1.8)}
+    assert near[0.0].area / inf[0.0].area == pytest.approx((1.0 - st["magnification"]) ** -2, rel=2e-3)
+    assert 0.5 < inf[1.8].cra_deg - near[1.8].cra_deg < 1.5
+    assert L.chief_ray_angle(1.8) == pytest.approx(near[1.8].cra_deg, abs=1e-6)
+    g = torch.linspace(-0.1, 0.1, 9, dtype=torch.float64)
+    inside, opd, _ = near[0.0].sample(*[v.reshape(-1) for v in torch.meshgrid(g, g, indexing="ij")])
+    assert int(inside.sum()) > 20 and float(opd[0][inside].abs().max()) < 0.15      # um; 2 um if the lens had stayed
+    with pytest.raises(ValueError, match="cannot focus"):
+        L.focus(7.0)
+    assert L.object_distance == 100.0
+    assert L.focus(1e9) < 1e-7 and L.field(1.8, wl).cra_deg == pytest.approx(inf[1.8].cra_deg, abs=1e-6)
+    assert L.focus() == 0.0 and L.field(1.8, wl).area == pytest.approx(inf[1.8].area, rel=1e-12)
+
+
+def test_phone_template_and_merit():
+    """A starting lens with a chosen number of elements: the focal length of the field, the stop of the f-number, the
+    sensor at the paraxial focus; its merit has a gradient for every kind of variable, and a few steps of the
+    optimization at a small opening lower it with the focal length held."""
+    from routercam import lensdesign
+    L = lensdesign.template(3, 3.0, 2.4, 35.0)
+    par = L.paraxial(0.54)
+    assert len(L.surfaces) == 6 and [s.glass for s in L.surfaces][::2] == ["cyclo-olefin", "polycarbonate", "cyclo-olefin"]
+    assert par["efl"] == pytest.approx(3.0 / math.tan(math.radians(35.0)), rel=0.05) and L.surfaces[0].stop
+    assert par["bfl"] == pytest.approx(L.surfaces[-1].thickness, rel=1e-9)
+    assert par["fno"] == pytest.approx(par["efl"] / (2.0 * L.surfaces[0].semi_diameter), rel=1e-6)
+    v = L.variables()
+    L.semi_diameter[L.istop] *= 0.4
+    total, terms = lensdesign.merit(L, 3.0, par["efl"], 6.0, heights=[0.0, 0.2, 0.4])
+    total.backward()
+    assert float(terms["efl"]) < 1e-12 and float(terms["size"]) == 0.0 and float(terms["opd"]) > 0.0
+    assert all(float(v[k].grad.abs().max()) > 0.0 for k in ("curvature", "thickness", "conic", "aspheres"))
+    L = lensdesign.template(3, 3.0, 2.4, 35.0)
+    L.semi_diameter[L.istop] *= 0.5                      # a slow lens: the steps below stay near the start
+    stop = float(L.semi_diameter[L.istop])
+    hist = lensdesign.optimize(L, 3.0, steps=40, opd_goal=0.0)                 # the opening stays at 0.4
+    assert all(r["taken"] and r["open"] == 0.4 for r in hist) and len(hist) == 40
+    assert min(r["merit"] for r in hist[-8:]) < 0.7 * hist[0]["merit"]
+    assert float(L.semi_diameter[L.istop]) == pytest.approx(0.4 * stop)
+    assert L.paraxial(0.54)["efl"] == pytest.approx(par["efl"], rel=0.02)
+
+
+def test_read_surfaces(tmp_path):
+    """A file of surfaces at their positions: the stop, the thicknesses from the positions, the plastics by name, and a
+    surface with a coefficient of r^2 as a parabola of the same vertex curvature whose sag is that of the file."""
+    from routercam import lensdesign
+    c, k, ai, sd = 0.04, 40.0, [0.1, -0.008, -0.004, -0.0008], 1.2
+    surfaces = [dict(type="Aperture", r=1.0, c=0.0, d=0.0),
+                dict(type="Aspheric", r=sd, c=c, d=0.1, k=k, ai=ai, use_ai2=True, mat2="coc"),
+                dict(type="Aspheric", r=1.4, c=-0.05, d=0.9, k=2.0, ai=[0.001, 0.0002], use_ai2=False, mat2="air")]
+    (tmp_path / "s.json").write_text(json.dumps(dict(d_sensor=5.0, r_sensor=3.0, surfaces=surfaces)))
+    L, half, err = lensdesign.read_surfaces(tmp_path / "s.json")
+    s = L.surfaces
+    assert half == 3.0 and err < 1e-7 and L.name == "s, 1 elements" and [q.stop for q in s] == [True, False, False]
+    assert [q.thickness for q in s] == pytest.approx([0.1, 0.8, 4.1]) and s[1].glass == (1.5337, 56.22) and s[2].glass == "air"
+    assert s[1].curvature == pytest.approx(c + 2 * ai[0]) and s[1].conic == -1.0
+    assert s[2].curvature == -0.05 and s[2].conic == 2.0 and s[2].aspheres[:2] == (0.001, 0.0002)
+    r2 = np.linspace(0.0, sd, 50) ** 2
+    sag = c * r2 / (1 + np.sqrt(1 - (1 + k) * c * c * r2)) + sum(a * r2 ** (j + 1) for j, a in enumerate(ai))
+    ours = 0.5 * s[1].curvature * r2 + sum(a * r2 ** (j + 2) for j, a in enumerate(s[1].aspheres))
+    assert np.abs(ours - sag).max() < 1e-7
+    surfaces[1]["mat2"] = "unobtainium"
+    (tmp_path / "s.json").write_text(json.dumps(dict(d_sensor=5.0, surfaces=surfaces)))
+    with pytest.raises(ValueError, match="not known"):
+        lensdesign.read_surfaces(tmp_path / "s.json")
 
 
 def test_json(tmp_path):

@@ -13,7 +13,8 @@ import pytest
 import torch
 
 from conftest import toy_density
-from routercam import constants, evaluate, pupil, stacks
+from routercam import constants, evaluate, lens, pupil, stacks
+from routercam.design import DesignConfig
 from routercam.gui.model import Project
 from routercam.gui.server import make_server
 
@@ -23,7 +24,13 @@ def project(tmp_path):
     """The two-layer design of the tests, opened from a file, with few orders and a coarse pupil."""
     np.savez(tmp_path / "design.npz", mask=toy_density() > 0.5, a=np.array([1.6, 1.4]))
     p = Project()
+    g = p.lens_geometry()                                     # the views start as a phone camera
+    assert len(g["elements"]) == 6 and p.half == 3.83 and all(q["ok"] for q in g["sizes"]) and p.photodiode == "dti"
+    assert p.pixel.dti_depth_um == 2.0 and len(p.notes) == 3
+    p.set_optics(None, 3.0)                                   # the tests: the ideal pupil and the plane of the paper
+    p.set_pixel({}, photodiode="plane")
     p.open(tmp_path / "design.npz", (0.25, 0.25))
+    assert p.lens is None and p.photodiode == "plane" and p.half == 3.0
     p.cfg = dataclasses.replace(p.cfg, orders=2, ds=0.2)
     p.ds = 0.2
     return p
@@ -114,6 +121,7 @@ def test_run_watched_from_its_folder(tmp_path):
     """A design run started from the interface writes its folder; the project reads the history and the densities while
     it runs and after it, and a second project opens the folder."""
     p = Project()
+    p.set_optics(None, 3.0)
     cfg = dict(layers_um=[0.25, 0.25], grid=32, orders=2, ds=0.2, steps=2, pool=6, eval_stride=27)
     with pytest.raises(ValueError, match="silicon"):
         p.start_run(tmp_path / "run", cfg, synthetic=True, on_filters=True)       # the model of the paper has no filter layer
@@ -130,6 +138,7 @@ def test_run_watched_from_its_folder(tmp_path):
     assert [r["step"] for r in st["rows"]] == [0, 1] and "score" in st["rows"][-1] and p.run_state(since=1)["rows"] == st["rows"][1:]
     assert p.step == 1 and p.version > v0 and p.theta.shape == (2, 32, 32)
     q = Project()
+    q.set_optics(None, 3.0)
     q.open(tmp_path / "run")
     assert q.cfg.steps == 2 and q.step == 1 and np.allclose(q.a, p.a) and len(q.run_state()["rows"]) == 2
     assert q.stack(0.0, 0.0)["layers"][0]["kind"] == "router"
@@ -142,6 +151,101 @@ def test_run_watched_from_its_folder(tmp_path):
         time.sleep(0.2)
     assert st["exit"] == 0 and len(st["rows"]) == 1 and np.isfinite(st["rows"][0]["J"]), st["log"]
     assert [l["kind"] for l in q.stack(0.0, 0.0)["layers"]] == ["router", "router", "spacer", "filters", "spacer", "arc"]
+
+
+def test_lens_that_a_run_moves(tmp_path):
+    """A run folder whose run moves the lens: the project shows the lens of lens.json beside the lens that the run started
+    from, and follows lens.json as the run writes it."""
+    run = tmp_path / "run"
+    run.mkdir()
+    start = lens.example_doublet()
+    start.to_json(tmp_path / "start.json")
+    efl0 = start.paraxial()["efl"]
+    cfg = DesignConfig(layers_um=(0.25, 0.25), grid=32, orders=2, ds=0.06, lens=str(tmp_path / "start.json"),
+                       half_diagonal_mm=1.25, lens_lr=1e-4)
+    (run / "config.json").write_text(json.dumps(dataclasses.asdict(cfg)))
+
+    def step(dc):
+        """lens.json as a run writes it, with the first curvature dc from the start; returns its focal length."""
+        s = start.surfaces
+        s[0] = dataclasses.replace(s[0], curvature=s[0].curvature + dc)
+        moved = lens.Lens(s, start.name)
+        moved.to_json(run / "lens.json")
+        return moved.paraxial()["efl"]
+
+    p = Project()
+    p.open(run)                                               # before the first step: the lens of the settings
+    g = p.lens_geometry()
+    assert "start" not in g and g["efl"] == pytest.approx(efl0) and len(g["elements"]) == 2 and len(g["surfaces"]) == 3
+    assert [s["stop"] for s in g["surfaces"]] == [True, False, False] and g["surfaces"][-1]["glass"] == "air"
+    for dc in (1e-4, 2e-4):
+        v, efl = p.version, step(dc)
+        assert p.run_state()["version"] > v
+        g = p.lens_geometry()
+        assert g["efl"] == pytest.approx(efl) and g["start"]["efl"] == pytest.approx(efl0) and abs(efl - efl0) > 1e-3
+        assert g["surfaces"][0]["curvature"] - g["start"]["surfaces"][0]["curvature"] == pytest.approx(dc)
+        assert len(g["start"]["elements"]) == 2 and json.dumps(g, allow_nan=False)
+    v = p.version
+    assert p.run_state()["version"] == v                      # an unchanged file is not read again
+    q = Project()
+    q.open(run)                                               # a finished run: the lens it left, and its start
+    g = q.lens_geometry()
+    assert g["efl"] == pytest.approx(efl) and g["start"]["efl"] == pytest.approx(efl0)
+    assert q.field(0.5, 0.0)["cra"] == pytest.approx(p.field(0.5, 0.0)["cra"])
+    q.set_optics("triplet")
+    assert "start" not in q.lens_geometry()
+    with pytest.raises(ValueError, match="lens_lr"):          # the ideal pupil has no lens variables
+        r = Project()
+        r.set_optics(None)
+        r.start_run(tmp_path / "none", dict(lens_lr=1e-4, lens_variables=["curvature"]))
+    assert not (tmp_path / "none").exists()
+
+
+def test_focus_and_sizes(project):
+    """The focus of the views: the lens moves, the rays come from the object point, the chief ray and the weights follow
+    and the layers stay where the design put them; the sizes of the lens against the ranges of phone cameras."""
+    p = project
+    with pytest.raises(ValueError, match="no focus"):
+        p.set_focus(100.0)                                    # the ideal pupil
+    p.set_optics("triplet")
+    x, y = 1.2, 0.9
+    f0, g0 = p.field(x, y), p.lens_geometry()
+    assert g0["focus"]["distance"] is None and "rest" not in g0["focus"] and f0["shift_cra"] == f0["cra"]
+    v = p.version
+    p.set_focus(100.0)
+    f1, g1, r = p.field(x, y), p.lens_geometry(), p.rays(x, y)
+    shift = g1["focus"]["shift"]
+    assert p.version > v and p.state()["focus"] == 100.0 and 0.25 < shift < 0.3 and len(g1["focus"]["rest"]) == 3
+    assert g1["length"] == pytest.approx(g0["length"] + shift) and g1["stop"]["z"] == pytest.approx(g0["stop"]["z"] - shift)
+    assert f1["shift_cra"] == pytest.approx(f0["cra"], abs=1e-6) and 0.3 < f0["cra"] - f1["cra"] < 1.5
+    assert np.allclose(f1["shift_um"], f0["shift_um"]) and f1["illumination"] < 0.95 * f0["illumination"]
+    d = np.array([np.subtract(q[1], q[0]) for q in r["paths"]])           # the rays in front of the lens
+    assert np.ptp(d / np.linalg.norm(d, axis=1, keepdims=True), 0).max() > 5e-3
+    ends = np.array([q[-1] for q in r["paths"]])               # the chief ray on the point, the others as far as at infinity
+    assert np.allclose(ends[0], [x, y, 0.0], atol=1e-8) and np.abs(ends - [x, y, 0.0]).max() < 0.01
+    assert json.dumps(g1, allow_nan=False)
+    sizes = {q["name"]: q for q in g1["sizes"]}
+    assert sizes["f-number"]["value"] == pytest.approx(4.0, abs=0.01) and not sizes["f-number"]["ok"]
+    assert sizes["entrance pupil diameter (mm)"]["ok"] and sizes["sensor diagonal (mm)"]["value"] == pytest.approx(3.6)
+    with pytest.raises(ValueError, match="cannot focus"):
+        p.set_focus(7.0)
+    assert p.state()["focus"] == 100.0
+    p.set_focus(None)
+    assert p.field(x, y)["cra"] == pytest.approx(f0["cra"]) and p.state()["focus"] is None
+
+
+def test_defocus_of_the_transfer_model():
+    """The focus of the lens moved by the defocus of a transfer model is the focus of a model built that much higher."""
+    ps = pupil.IdealOptics().sample((12.0, 30.0), 0.2)
+    router = (torch.as_tensor(toy_density() > 0.5, dtype=torch.float32), (0.25, 0.25), np.array([1.6, 1.4]))
+    const, out = constants.load(1.0), []
+    for above, shift in ((0.5, 0.3), (0.8, None), (0.5, None)):
+        pr = evaluate.sensor_problem(ps, stacks.Pixel(spacer_um=1.25), 32, router, "plane", 2.0, 2, above, "cpu")
+        amps, aux = evaluate.solve_sensor(pr)
+        tm = evaluate.sensor_model(pr, pr.ref_solver.field(pr.ref_layers), const)
+        tm.defocus = None if shift is None else torch.tensor(shift, dtype=torch.float64)
+        out.append(tm(amps, aux=aux)[0])
+    assert torch.allclose(out[0], out[1], rtol=1e-9, atol=1e-12) and not torch.allclose(out[0], out[2], rtol=1e-3, atol=1e-6)
 
 
 def test_server(project):

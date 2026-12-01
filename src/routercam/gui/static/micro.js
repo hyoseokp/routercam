@@ -7,7 +7,7 @@ export const MATERIAL = {
   'SiN': { color: 0x2c7fb8 }, 'SiO2': { ghost: true, color: 0x9db7c9 }, 'air': { skip: true },
   'polymer': { color: 0xe9d98a, opacity: 0.6 }, 'dye R': { color: 0xd4443c, opacity: 0.85 },
   'dye G': { color: 0x3aa655, opacity: 0.85 }, 'dye B': { color: 0x3a5fd0, opacity: 0.85 }, 'grid': { color: 0x262b31 },
-  'ARC': { color: 0x8a63c2 }, 'Si': { color: 0x858c95 }, 'trench': { color: 0xe6edf2 },
+  'ARC': { color: 0x8a63c2 }, 'Si': { color: 0x858c95 }, 'trench': { color: 0xd9b24c },
 };
 const SITE = [['R', 0.25, 0.25, 0xc8463e], ['G2', 0.75, 0.25, 0x3f9e58], ['G1', 0.25, 0.75, 0x3f9e58],
   ['B', 0.75, 0.75, 0x3c62c8]];
@@ -156,7 +156,8 @@ export class MicroView {
     return new THREE.Box3(new THREE.Vector3(0, 0, st.silicon ? -st.si_depth : -0.25), new THREE.Vector3(st.period, st.period, top));
   }
 
-  // Photodiode plane (with the light map or the colors of the sites), silicon below it, site labels.
+  // Photodiode plane (with the light map or the colors of the sites), below it the silicon in which the light is
+  // counted, with the edges of the photodiodes of the four pixels, and the site labels.
   setBase() {
     dispose(this.base);
     const st = this.stack, P = st.period;
@@ -167,9 +168,19 @@ export class MicroView {
     const trench = st.layers.filter((l) => l.kind === 'trenches').reduce((s, l) => s + l.thickness, 0);
     const depth = st.silicon ? st.si_depth - trench : 0.18;
     this.below = [-trench - depth, -trench];
-    if (depth > 1e-6) {
-      const block = new THREE.Mesh(new THREE.BoxGeometry(P, P, depth), this.material(st.silicon ? 'Si' : 'SiO2'));
-      if (!st.silicon) Object.assign(block.material, { color: new THREE.Color(0xaeb8c2) });
+    if (depth > 1e-6 && st.silicon) {
+      const block = new THREE.Mesh(new THREE.BoxGeometry(P, P, depth), this.material('Si'));
+      block.position.set(P / 2, P / 2, -trench - depth / 2 - 0.004);
+      this.base.add(block);
+      for (const [x, y] of [[0, 0], [P / 2, 0], [P, 0], [0, P / 2], [P / 2, P / 2], [P, P / 2], [0, P], [P / 2, P], [P, P]]) {
+        const edge = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(x, y, -trench),
+          new THREE.Vector3(x, y, -trench - depth)]), new THREE.LineBasicMaterial({ color: 0xdfe6ec, transparent: true,
+          opacity: 0.7 }));
+        this.base.add(edge);
+      }
+    } else if (depth > 1e-6) {
+      const block = new THREE.Mesh(new THREE.BoxGeometry(P, P, depth), this.material('SiO2'));
+      Object.assign(block.material, { color: new THREE.Color(0xaeb8c2) });
       block.position.set(P / 2, P / 2, -trench - depth / 2 - 0.004);
       this.base.add(block);
     }
@@ -178,7 +189,7 @@ export class MicroView {
       t.position.set(fx * P, fy * P, 0.01);
       this.base.add(t);
     }
-    const lab = tag(st.silicon ? 'silicon' : 'photodiode plane');
+    const lab = tag(st.silicon ? `silicon photodiodes, ${st.si_depth} um` : 'photodiode plane, SiO2 below');
     lab.position.set(P * 1.02, 0, st.silicon ? -depth / 2 : 0);
     this.base.add(lab);
     if (this.map) this.setMap(this.map.data, this.map.max, this.map.color);

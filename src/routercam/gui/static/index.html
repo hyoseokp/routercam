@@ -19,9 +19,9 @@
       <button id="btnPixel" title="Pixel architecture and photodiode model">Pixel</button>
     </div><div class="caption">Project</div></div>
   <div class="group"><div class="buttons">
-      <select id="device" title="Which pixel the views and the solver show">
+      <label>pixel type <select id="device" title="Which pixel the views and the solver show">
         <option value="router">Router pixel</option><option value="router_cf">Router on color filters</option>
-        <option value="cfa">Color-filter pixel</option></select>
+        <option value="cfa">Color-filter pixel</option></select></label>
       <label>orders <input id="orders" type="number" min="1" max="12" step="1"></label>
       <label>pupil grid <input id="ds" type="number" min="0.005" max="0.5" step="0.005"></label>
       <select id="compute" title="Device of the solver"></select>
@@ -43,7 +43,11 @@
   <aside id="left"><div class="paneltitle">Model</div><div id="tree"></div></aside>
   <section id="views">
     <div class="viewport" id="macro"><div class="vptitle">Lens and sensor <span class="unit">mm</span></div>
-      <div class="hint">click the sensor to pick a point</div><div class="scalebar"><div></div><span></span></div></div>
+      <div class="hint">click the sensor to pick a point</div>
+      <div class="tools low" title="The object plane that the lens is focused on: the whole lens moves along the axis">
+        <label>focus <input id="focus" type="range" min="0" max="12" step="0.25" value="0"></label>
+        <span id="focusText"></span></div>
+      <div class="scalebar"><div></div><span></span></div></div>
     <div class="viewport" id="micro"><div class="vptitle"><span id="microTitle">Pixel</span> <span class="unit">um</span></div>
       <div class="tools">
         <label>explode <input id="explode" type="range" min="0" max="1" step="0.01" value="0"></label>
@@ -78,7 +82,7 @@
   <div class="tab" id="tab-plane"><div id="planeMaps"></div></div>
   <div class="tab" id="tab-layers"><div id="layerThumbs"></div></div>
   <div class="tab" id="tab-run"><canvas id="runJ"></canvas><canvas id="runGain"></canvas><canvas id="runA"></canvas>
-    <canvas id="runBeta"></canvas></div>
+    <canvas id="runBeta"></canvas><canvas id="runLens"></canvas></div>
   <div class="tab" id="tab-log"><pre id="log"></pre></div>
 </section>
 <footer id="status"><span id="statusText">ready</span><span id="progress"><i></i></span><span id="statusRight"></span></footer>
@@ -90,7 +94,8 @@
   <menu><button value="cancel">Cancel</button><button value="ok" class="primary">Open</button></menu></form></dialog>
 
 <dialog id="dlgOptics"><form method="dialog"><h3>Optics</h3>
-  <label>Lens <select name="kind"><option value="">ideal pupil (settings of the design)</option>
+  <label>Lens <select name="kind"><option value="phone">phone lens, 6 elements, f/2.3</option>
+    <option value="">ideal pupil (settings of the design)</option>
     <option value="triplet">example triplet, 5 mm f/4</option><option value="doublet">example doublet, 25 mm f/4</option>
     <option value="file">prescription file</option></select></label>
   <label>Prescription (JSON of routercam.lens)<input name="lens" type="text" size="64"></label>
@@ -139,7 +144,14 @@
   <label>Filters of the CFA (csv)<input name="filters" type="text" size="64"></label>
   <label>Sensor noise (fields of SensorNoise, JSON)<input name="noise" type="text" size="64"
       placeholder='{"full_well": 6000, "prnu": 0.01}'></label>
-  <p class="note">An existing run in the folder is resumed. The lens of the project is used.</p>
+  <fieldset name="lensRun"><legend>Lens optimized with the router</legend>
+    <label>Learning rate (0: the lens stays as it is)<input name="lens_lr" type="number" step="any" min="0"></label>
+    <label class="check"><input name="lens_curvature" type="checkbox"> curvatures</label>
+    <label class="check"><input name="lens_thickness" type="checkbox"> thicknesses</label>
+    <label class="check"><input name="lens_conic" type="checkbox"> conic constants</label>
+    <label class="check"><input name="lens_aspheres" type="checkbox"> aspheres</label></fieldset>
+  <p class="note">An existing run in the folder is resumed. The lens of the project is used, at its focus; with a learning
+    rate above zero the run changes it step by step, and the views follow.</p>
   <menu><button type="button" id="demoPreset" title="Four layers, 32 x 32 grid, synthetic scenes: a few seconds per step
 on one CPU thread">Small demo</button><button value="cancel">Cancel</button>
     <button value="ok" class="primary">Start</button></menu></form></dialog>

@@ -42,6 +42,10 @@ routercam gui --lens triplet                                # an empty stack beh
 * **Lens and sensor, in mm.** The elements of a lens prescription with its stop, or the stop of the ideal pupil, the
   sensor with the field points of the design, and the rays to a sensor point at the selected wavelength. A click on the
   sensor selects the point.
+* **Focus.** The slider of the lens view focuses the lens on an object plane, from infinity to 83 mm: the whole lens
+  moves along the axis as in a phone camera, the rays come from the object point, and the chief ray, the pupil and the
+  weights of the plane waves at the sensor point follow, while the layers of the router keep the shift of the focus
+  they were laid out for. The properties list the sizes of the lens and its sensor against the ranges of phone cameras.
 * **Pixel at that point, in um.** Every layer of the stack as a solid: the router layers with their shift at this point,
   microlenses, filters with their grid, the anti-reflection layer, silicon and trenches. The stack can be exploded, cut
   by a section plane and repeated over 3 x 3 unit cells. The plane waves of the pupil are drawn as rays that meet at the
@@ -59,7 +63,10 @@ routercam gui --lens triplet                                # an empty stack beh
   and the 3D stack as they change, and with "after each step" the solution as well. A run that was started elsewhere,
   for example on a GPU node, is followed in the same way when its folder is opened. The dialog designs the router pixel
   or the router on color filters (on silicon), and "Small demo" fills in a four-layer design on synthetic scenes that
-  takes a few seconds per step on one CPU thread.
+  takes a few seconds per step on one CPU thread. With a lens learning rate above zero the run changes the lens of the
+  project together with the router, and the page follows the lens as well: its elements, rays and pupil, the lens at
+  the start of the run as a dashed outline, every surface beside its value at the start, and the change of the focal
+  length and the f-number against the step.
 
 <table>
 <tr>
@@ -275,7 +282,23 @@ number, a stop, clear apertures) is traced for every field point. The pupil seen
 chief-ray angle and the optical path difference of every plane wave at every wavelength replace the ideal pupil: the
 plane waves keep their uniform grid of direction sines, their weights follow from the pupil area, and each gets the
 phase 2 pi OPD / lambda. With `lens_lr > 0` the design updates the lens variables (`lens_variables`: curvatures,
-thicknesses, conics, aspheres) together with the router.
+thicknesses, conics, aspheres) together with the router; the run folder then holds the lens of the last step in
+`lens.json`, and every row of `history.json` its focal length, f-number and variables. `Lens.focus(distance)` focuses the
+lens on an object plane: the whole lens moves away from the sensor by the shift of the paraxial image, and the pupil of
+a sensor point is that of an object point on the plane. `focus_distance_mm` of the design settings and
+`--focus-distance` of `routercam evaluate` set it; `--layout-focus-distance` scores a design whose layers were laid out
+for another focus, the case of a lens that focuses over its stroke above a fixed router. The height of the lens focus
+above the stack (`focus_above_um`, 0.5 um in the paper) can be a variable of the design like the layer shifts
+(`focus_lr`), and `focus_range_um` takes every step at a focus drawn around it, for a design that holds over the
+focus error of a camera; the design file keeps the focus it reached and `routercam evaluate` scores it there.
+
+**A lens with a chosen number of elements** (`routercam.lensdesign`, `routercam lens`). `template` writes the starting
+prescription of a phone lens: plastic aspheric elements, each a group of its own, behind a stop at the front, with the
+focal length of the field of view and the sensor at the paraxial focus. `merit` is the mean squared optical path
+difference over the field and the wavelengths with penalties for the focal length, the length and the thicknesses,
+and `optimize` lowers it by gradient steps, opening the stop and the field only while the lens stays good. From the
+starting prescription this refinement does not reach the aperture and field of a phone lens; it is meant for a
+prescription that is already close, given with `--start`.
 
 **Processing and metrics as sensor teams report them** (`routercam.isp`, `routercam.metrics`, `routercam metrics`). Each
 sensor gets its own white balance (from the gray patch) and color correction matrix (from the noise-free ColorChecker,

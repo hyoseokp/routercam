@@ -46,6 +46,7 @@ def test_views_of_a_sensor_point(project):
     assert f["cra"] == pytest.approx(25.0 * 1.5 / 3.0) and f["az"] == pytest.approx(np.degrees(np.arctan2(y, x)))
     assert f["illumination"] == pytest.approx(np.cos(np.radians(f["cra"])) ** 4)
     t = pupil.shift_tangent(f["cra"], f["az"])
+    assert f["index"] == pupil.N_SHIFT
     assert np.allclose(f["shift_um"], [[-1.6 * t[0], -1.6 * t[1]], [-1.4 * t[0], -1.4 * t[1]]])
     s = p.stack(x, y)
     assert [l["kind"] for l in s["layers"]] == ["router", "router", "spacer"]

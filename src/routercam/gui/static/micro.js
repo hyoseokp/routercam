@@ -1,5 +1,6 @@
 // The pixel at the selected sensor point in um: the layers of the stack as solids, the photodiode plane with the light
-// on it, the silicon, and the plane waves of the pupil as rays that meet at the focus of the lens.
+// on it, the silicon, and the plane waves of the pupil as rays: in air toward the focus of the lens, refracted at the top of
+// the stack and on to the photodiode plane.
 import * as THREE from 'three';
 import { tag, dispose } from './viewport.js';
 
@@ -244,34 +245,42 @@ export class MicroView {
     if (!field || !this.stack) return;
     const st = this.stack, P = st.period, K = this.groups.length;
     const lift = this.opt.explode * this.gap() * K;
-    const zEnd = Math.max(st.focus, st.height) + lift, F = new THREE.Vector3(P / 2, P / 2, st.focus + lift);
+    const zTop = st.height + lift, index = field.index;
     const len = 0.9 + 0.35 * st.height, wmax = Math.max(...field.weights);
-    const pos = [], col = [], c = new THREE.Color(color);
+    const pos = [], col = [], below = [], c = new THREE.Color(color);
     const dir = (sx, sy) => new THREE.Vector3(sx, sy, -Math.sqrt(Math.max(1e-9, 1 - sx * sx - sy * sy)));
-    const seg = (d) => {
-      const a = F.clone().addScaledVector(d, (zEnd - F.z) / d.z), b = a.clone().addScaledVector(d, -len / -d.z);
-      return [b, a];
+    // The beam that this pixel receives.  Its chief ray, refracted at the top of the stack, runs along the line on which
+    // the layers are moved and ends at the center of the unit on the photodiode plane; in air the rays meet at the focus
+    // of the lens, the point of that chief ray at the focus height (below the top: where they would meet without the stack).
+    const s = Math.sin(field.cra * Math.PI / 180), az = field.az * Math.PI / 180, [tx, ty] = field.tangent;
+    const dc = dir(s * Math.cos(az), s * Math.sin(az));
+    const top = new THREE.Vector3(P / 2 - tx * st.height, P / 2 - ty * st.height, zTop);
+    const F = top.clone().addScaledVector(dc, (st.focus + lift - zTop) / dc.z);
+    const seg = (d) => {                                   // start in air, point on the top, end on the photodiode plane
+      const a = F.clone().addScaledVector(d, (zTop - F.z) / d.z);
+      const b = a.clone().addScaledVector(d, (len + Math.max(0, F.z - zTop)) / d.z);
+      const q = st.height / Math.sqrt(Math.max(1e-9, index * index - d.x * d.x - d.y * d.y));
+      return [b, a, new THREE.Vector3(a.x + d.x * q, a.y + d.y * q, 0)];
     };
     field.sx.forEach((sx, n) => {
-      const [b, a] = seg(dir(sx, field.sy[n]));
+      const [b, a, e] = seg(dir(sx, field.sy[n]));
       const w = 0.25 + 0.75 * field.weights[n] / wmax;
       pos.push(b.x, b.y, b.z, a.x, a.y, a.z);
+      below.push(a.x, a.y, a.z, e.x, e.y, e.z);
       const cc = c.clone().lerp(new THREE.Color(0xffffff), 1 - w);
       col.push(cc.r, cc.g, cc.b, cc.r, cc.g, cc.b);
     });
-    const g = new THREE.BufferGeometry();
-    g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
-    g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
-    this.beam.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true,
-      opacity: 0.75 })));
-    const s = Math.sin(field.cra * Math.PI / 180), az = field.az * Math.PI / 180;
-    const chief = seg(dir(s * Math.cos(az), s * Math.sin(az)));
-    this.beam.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(chief),
+    for (const [p, opacity] of [[pos, 0.75], [below, 0.3]]) {          // in air, then refracted inside the stack
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3));
+      g.setAttribute('color', new THREE.Float32BufferAttribute(col, 3));
+      this.beam.add(new THREE.LineSegments(g, new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity })));
+    }
+    const chief = seg(dc);
+    this.beam.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(chief.slice(0, 2)),
       new THREE.LineBasicMaterial({ color: 0x101418 })));
     // the chief ray refracted into the stack: the line along which the layers are moved
-    const [tx, ty] = field.tangent, top = chief[1];
-    const inside = new THREE.Line(new THREE.BufferGeometry().setFromPoints([top,
-      new THREE.Vector3(top.x + tx * top.z, top.y + ty * top.z, 0)]),
+    const inside = new THREE.Line(new THREE.BufferGeometry().setFromPoints([top, new THREE.Vector3(P / 2, P / 2, 0)]),
       new THREE.LineDashedMaterial({ color: 0x101418, dashSize: 0.06, gapSize: 0.04 }));
     inside.computeLineDistances();
     this.beam.add(inside);

@@ -160,6 +160,26 @@ def sensor_noise(spec):
     return SensorNoise(**{k: (int(float(v)) if k == "adc_bits" else float(v)) for k, v in spec.items()})
 
 
+def solve_right(A, B):
+    """X with X A = B for Hermitian positive definite A [..., k, k] with small k and B [..., m, k].  On the CPU this is
+    torch.linalg.solve.  On a GPU it is the elimination written out over the k rows (no pivoting, as A is positive
+    definite): the library call takes a batch of small systems one at a time when cuSOLVER is the preferred library,
+    which the coupled-wave solver asks for."""
+    if not A.is_cuda:
+        return torch.linalg.solve(A, B, left=False)
+    k = A.shape[-1]
+    ra = [A[..., i, :] for i in range(k)]                 # A Y = B^H, X = Y^H
+    rc = [B[..., :, i].conj() for i in range(k)]
+    for i in range(k):
+        p = ra[i][..., i:i + 1]
+        ra[i], rc[i] = ra[i] / p, rc[i] / p
+        for j in range(k):
+            if j != i:
+                f = ra[j][..., i:i + 1]
+                ra[j], rc[j] = ra[j] - f * ra[i], rc[j] - f * rc[i]
+    return torch.stack(rc, -1).conj()
+
+
 class Decoder:
     """Scenes, prior and score for one set of crops.
 
@@ -242,7 +262,7 @@ class Decoder:
         B = Gm.conj().transpose(2, 3).reshape(n, F, 9, A, 4) * self.V[None, :, None, :, None]
         SG = torch.einsum("vw,cfwas->cfvas", self.CL, B).reshape(n, F, 9 * A, 4)
         Syy = Gm @ SG + torch.diag_embed(nco.to(self.cd))[:, None]
-        R = torch.linalg.solve(Syy, SG, left=False).reshape(n, F, 9, A, 4)
+        R = solve_right(Syy, SG).reshape(n, F, 9, A, 4)
         P = torch.einsum("wk,cw,wfa,cfwas->cfaks", self.CX.to(self.cd), mu.to(self.cd), self.LW, R)
         return P, yf, m0, mu
 

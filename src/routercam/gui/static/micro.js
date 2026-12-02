@@ -393,10 +393,12 @@ export class MicroView {
           const c = this.cell.clone();
           c.position.set(a * P, b * P, 0);
           this.copies.add(c);
-          const p = this.base.children[0].clone();
-          p.position.x += a * P;
-          p.position.y += b * P;
-          this.copies.add(p);
+          for (const o of this.base.children.filter((q) => !q.isCSS2DObject)) {   // the plane and what lies below it
+            const p = o.clone();
+            p.position.x += a * P;
+            p.position.y += b * P;
+            this.copies.add(p);
+          }
         }
       }
     }

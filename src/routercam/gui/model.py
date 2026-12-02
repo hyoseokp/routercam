@@ -276,8 +276,8 @@ class Project:
 
     def set_optics(self, lens_path=None, half_mm=None):
         """Another lens (a JSON prescription, "phone", "triplet" or "doublet" for the examples of routercam.lens, "" or
-        None for the ideal pupil) and sensor size (half diagonal in mm).  A lens that the views cannot take leaves the
-        optics as they were."""
+        None for the ideal pupil) and sensor size (half diagonal in mm); the lens in use keeps its focus and the lens
+        that a run started from.  A lens that the views cannot take leaves the optics as they were."""
         with self.lock, self.kept():
             if lens_path in EXAMPLE_LENSES:
                 make, half = EXAMPLE_LENSES[lens_path]
@@ -289,7 +289,9 @@ class Project:
                     raise ValueError(f"{lens_path}: no such file or not a lens prescription") from ex
             if half_mm:
                 self.half = float(half_mm)
-            self.lens_start, self.focus, self.ideal = None, math.inf, self.lens is None
+            if str(lens_path or "") != self.lens_path:      # another lens: at infinity, without a start lens
+                self.lens_start, self.focus = None, math.inf
+            self.ideal = self.lens is None
             self.set_lens(self.lens)
             if self.lens is not None:
                 self.lens.paraxial()                        # as the lens view: every glass, and the power

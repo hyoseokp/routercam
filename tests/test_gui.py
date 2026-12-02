@@ -556,6 +556,8 @@ def test_lens_that_a_run_moves(tmp_path):
     g = q.lens_geometry()
     assert g["efl"] == pytest.approx(efl) and g["start"]["efl"] == pytest.approx(efl0)
     assert q.field(0.5, 0.0)["cra"] == pytest.approx(p.field(0.5, 0.0)["cra"])
+    q.set_optics(q.state()["lens_path"], 1.0)                 # the lens in use on another sensor: the start stays
+    assert q.half == 1.0 and q.lens_geometry()["start"]["efl"] == pytest.approx(efl0)
     q.set_optics("triplet")
     assert "start" not in q.lens_geometry()
     with pytest.raises(ValueError, match="lens_lr"):          # the ideal pupil has no lens variables
@@ -596,6 +598,11 @@ def test_focus_and_sizes(project):
     assert p.state()["focus"] == 100.0
     p.set_focus(None)
     assert p.field(x, y)["cra"] == pytest.approx(f0["cra"]) and p.state()["focus"] is None
+    p.set_focus(100.0)
+    p.set_optics("triplet", 2.0)                              # the lens in use keeps its focus on another sensor
+    assert p.state()["focus"] == 100.0 and p.half == 2.0
+    p.set_optics("doublet")                                   # another lens is focused at infinity
+    assert p.state()["focus"] is None
 
 
 def test_defocus_of_the_transfer_model():

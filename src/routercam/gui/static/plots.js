@@ -21,10 +21,11 @@ function setup(canvas) {
   return { g, w, h };
 }
 
-// About n ticks from lo to hi, on a step of 1, 2 or 5 times a power of ten that the list carries as its step.
-function ticks(lo, hi, n = 5) {
+// About n ticks from lo to hi, on a step of 1, 2 or 5 times a power of ten and at least `least`, that the list carries
+// as its step.
+function ticks(lo, hi, n = 5, least = 0) {
   const span = hi - lo || 1, step0 = Math.pow(10, Math.floor(Math.log10(span / n)));
-  const step = [1, 2, 5, 10].map((m) => m * step0).find((s) => span / s <= n + 0.5);
+  const step = Math.max(least, [1, 2, 5, 10].map((m) => m * step0).find((s) => span / s <= n + 0.5));
   const out = [];
   for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + 1e-9 * span; v += step) out.push(Math.abs(v) < 1e-12 ? 0 : v);
   out.step = step;
@@ -46,7 +47,7 @@ function frame(g, w, h, o) {
   g.fillStyle = '#1f2933';
   g.lineWidth = 1;
   g.strokeRect(x0 + 0.5, y1 + 0.5, x1 - x0, y0 - y1);
-  const xt = o.xticks || ticks(o.xmin, o.xmax, 6);
+  const xt = o.xticks || ticks(o.xmin, o.xmax, 6, o.xstep);
   g.textAlign = 'center';
   g.textBaseline = 'top';
   for (const v of xt) {
@@ -78,7 +79,8 @@ function frame(g, w, h, o) {
   return { X, Y, x0, x1, y0, y1 };
 }
 
-// series: [{x, y, color, label, dash, marker}]; options: xlabel, ylabel, title, ymin, ymax, xmin, xmax, zero.
+// series: [{x, y, color, label, dash, marker}]; options: xlabel, ylabel, title, ymin, ymax, xmin, xmax, xstep (the least
+// step of the x ticks), zero.
 export function lines(canvas, series, o = {}) {
   if (canvas.clientWidth < 90 || canvas.clientHeight < 60) return;         // a hidden tab
   const { g, w, h } = setup(canvas);
@@ -119,7 +121,10 @@ export function lines(canvas, series, o = {}) {
     });
     g.stroke();
     g.setLineDash([]);
-    if (s.marker) s.x.forEach((x, i) => { if (s.y[i] !== null) { g.beginPath(); g.arc(f.X(x), f.Y(s.y[i]), 2.4, 0, 7); g.fill(); } });
+    const ok = (i) => s.y[i] !== null && isFinite(s.y[i]);          // a point between gaps makes no line: it gets a dot
+    s.x.forEach((x, i) => {
+      if (ok(i) && (s.marker || (!ok(i - 1) && !ok(i + 1)))) { g.beginPath(); g.arc(f.X(x), f.Y(s.y[i]), 2.4, 0, 7); g.fill(); }
+    });
   }
   g.restore();
   g.textBaseline = 'middle';

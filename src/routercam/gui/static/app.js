@@ -462,29 +462,29 @@ function drawRun() {
   const scored = rows.filter((r) => r.score !== undefined);
   PL.lines($('runJ'), [{ x, y: rows.map((r) => r.J), color: '#1f6fb2', label: 'J of the step (two field points)' },
     { x: scored.map((r) => r.step), y: scored.map((r) => r.score), color: '#c8463e', label: 'J of the thresholded design',
-      marker: true, width: 0.01 }], { xlabel: 'step', ylabel: 'objective J (dB)', empty, zero: 0 });
+      marker: true, width: 0.01 }], { xlabel: 'step', xstep: 1, ylabel: 'objective J (dB)', empty, zero: 0 });
   const ex = S.state.config.exposures;
   PL.lines($('runGain'), ex.map((phi, k) => ({ x, y: rows.map((r) => (r.gain_db ? r.gain_db[k] : null)),
     color: PL.css(ramp(k / Math.max(1, ex.length - 1), [[0.12, 0.2, 0.5], [0.2, 0.62, 0.55], [0.93, 0.7, 0.15]])),
-    label: String(phi) })), { xlabel: 'step', ylabel: 'gain over the CFA, outer point (dB)', empty, zero: 0,
+    label: String(phi) })), { xlabel: 'step', xstep: 1, ylabel: 'gain over the CFA, outer point (dB)', empty, zero: 0,
     title: 'by exposure (photons per unit cell)' });     // the gain of the last field point of the step, the outer one
   const L = S.state.layers;
   PL.lines($('runA'), [...Array(L)].map((_, l) => ({ x, y: rows.map((r) => (r.a ? r.a[l] : null)),
     color: PL.css(ramp(l / Math.max(1, L - 1), [[0.1, 0.25, 0.55], [0.55, 0.75, 0.9]])) })),
-  { xlabel: 'step', ylabel: 'shift coefficient a (um)', empty, title: 'layers, top (dark) to bottom' });
-  PL.lines($('runBeta'), [{ x, y: rows.map((r) => r.beta), color: '#6a3d9a' }], { xlabel: 'step', ylabel: 'beta', empty,
-    ymin: 0 });                                       // alone: the seconds per step are listed under Design run
+  { xlabel: 'step', xstep: 1, ylabel: 'shift coefficient a (um)', empty, title: 'layers, top (dark) to bottom' });
+  PL.lines($('runBeta'), [{ x, y: rows.map((r) => r.beta), color: '#6a3d9a' }], { xlabel: 'step', xstep: 1,
+    ylabel: 'beta', empty, ymin: 0 });                // alone: the seconds per step are listed under Design run
   if (!moved.length && (focused.length || gapped.length)) {           // the heights that the run moves
     PL.lines($('runLens'), [focused.length ? { x: focused.map((r) => r.step), y: focused.map((r) => r.focus_um),
       color: '#1f6fb2', label: 'lens focus above the router' } : null, gapped.length ? { x: gapped.map((r) => r.step),
       y: gapped.map((r) => r.gap_um), color: '#c8463e', label: 'gap under the router' } : null].filter(Boolean),
-    { xlabel: 'step', ylabel: 'um', empty });
+    { xlabel: 'step', xstep: 1, ylabel: 'um', empty });
   }
   if (!moved.length) return;
   const from = S.geo.start || moved[0].lens, change = (k) => moved.map((r) => 100 * (r.lens[k] / from[k] - 1));
   PL.lines($('runLens'), [{ x: moved.map((r) => r.step), y: change('efl'), color: '#1f6fb2', label: 'focal length' },
     { x: moved.map((r) => r.step), y: change('fno'), color: '#c8463e', label: 'f-number', dash: [5, 3] }],
-  { xlabel: 'step', ylabel: 'change of the lens (%)', empty, zero: 0,
+  { xlabel: 'step', xstep: 1, ylabel: 'change of the lens (%)', empty, zero: 0,
     title: S.geo.start ? 'from the start of the run' : 'from the first step' });
 }
 

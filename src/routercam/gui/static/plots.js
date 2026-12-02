@@ -203,8 +203,8 @@ export function pupil(canvas, field, colors, selected = -1) {
 
 // Intensity map (Float32Array [n, n], index i along x) in the color of a wavelength, with the borders of the four sites.
 export function heat(canvas, data, max, color, px = 150) {
-  const n = Math.round(Math.sqrt(data.length));
-  canvas.width = canvas.height = px;
+  const n = Math.round(Math.sqrt(data.length)), r = window.devicePixelRatio || 1;
+  canvas.width = canvas.height = Math.round(px * r);           // in pixels of the screen, sharp at any display scaling
   const g = canvas.getContext('2d'), img = g.createImageData(n, n);
   for (let i = 0; i < n; i++) {
     for (let j = 0; j < n; j++) {
@@ -217,6 +217,7 @@ export function heat(canvas, data, max, color, px = 150) {
   const tmp = document.createElement('canvas');
   tmp.width = tmp.height = n;
   tmp.getContext('2d').putImageData(img, 0, 0);
+  g.setTransform(r, 0, 0, r, 0, 0);
   g.imageSmoothingEnabled = false;
   g.drawImage(tmp, 0, 0, px, px);
   g.strokeStyle = 'rgba(255, 255, 255, .7)';

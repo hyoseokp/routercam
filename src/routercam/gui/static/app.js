@@ -291,7 +291,7 @@ function drawPupil() {
   } else if (mode === 'opd') {
     const m = Math.max(1e-9, ...opd.map(Math.abs));
     colors = opd.map((v) => PL.css(ramp(0.5 + 0.5 * v / m, [[0.13, 0.36, 0.72], [0.97, 0.97, 0.97], [0.75, 0.16, 0.14]])));
-    note = `wavefront error, +-${m.toFixed(3)} waves at ${wl()} nm`;
+    note = `colors: -${m.toFixed(3)} to ${m.toFixed(3)} waves at ${wl()} nm`;
   } else {
     const sh = s.shares[S.j], tot = sh.map((v) => v[0] + v[1] + v[2] + v[3]), m = Math.max(...tot);
     colors = sh.map((v, n) => {

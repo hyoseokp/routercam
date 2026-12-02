@@ -94,14 +94,14 @@ export class MicroView {
 
   describe(k) {
     const l = this.stack.layers[k];
-    const name = l.kind === 'router' ? `router layer ${l.index}` : l.kind;
+    const name = l.kind === 'router' ? `router layer ${l.index}` : this.layerName(k);
     const shift = l.shift ? `, moved ${(1000 * Math.hypot(...l.shift)).toFixed(0)} nm` : '';
-    return `${name}: ${(1000 * l.thickness).toFixed(0)} nm at ${l.top.toFixed(3)} um${shift}`;
+    return `${name}: ${(1000 * l.thickness).toFixed(0)} nm, top at ${l.top.toFixed(3)} um${shift}`;
   }
 
   layerName(k) {
     const l = this.stack.layers[k];
-    return l.kind === 'router' ? `router ${l.index}` : l.kind;
+    return l.kind === 'router' ? `router ${l.index}` : l.kind === 'arc' ? 'anti-reflection layer' : l.kind;
   }
 
   material(name, tone = 0) {

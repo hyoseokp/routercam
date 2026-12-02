@@ -430,7 +430,7 @@ class Project:
                    elements=[], cra_corner=c.cra_corner)
         if self.lens is None:
             dist = self.half / math.tan(math.radians(c.cra_corner))
-            out.update(ideal=True, name=f"ideal lens, NA {c.na:g}", length=dist,
+            out.update(ideal=True, name=f"ideal pupil, NA {c.na:g}", length=dist,
                        stop=dict(z=-dist, radius=dist * math.tan(math.asin(c.na))))
             return out
         L = self.lens

@@ -64,7 +64,7 @@ def test_views_of_a_sensor_point(project):
     are those of stacks.build and the shift of a layer is -a tan(theta_0) along the azimuth."""
     p, (x, y) = project, (1.2, 0.9)
     r = p.rays(x, y)
-    assert np.allclose([path[-1] for path in r["paths"]], [x, y, 0.0])
+    assert np.allclose([path[-1] for path in r["paths"]], [x, y, 0.0]) and p.lens_geometry()["name"] == "ideal pupil, NA 0.3"
     f = p.field(x, y)
     assert f["cra"] == pytest.approx(25.0 * 1.5 / 3.0) and f["az"] == pytest.approx(np.degrees(np.arctan2(y, x)))
     assert f["illumination"] == pytest.approx(np.cos(np.radians(f["cra"])) ** 4)

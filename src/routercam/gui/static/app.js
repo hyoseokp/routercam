@@ -624,11 +624,14 @@ function props() {
   if (S.runDir) {
     const at = S.progress && S.progress.written !== null ? `, last written ${clockText(S.progress.written)}` : '';
     const t = c.layers_um.map((v) => +v.toFixed(3));
+    const scored = S.rows.filter((r) => r.score !== undefined).pop();      // the last evaluation of the binary design
     const state = S.running ? 'running' : S.followed ? `running elsewhere${at}`
       : last && last.step + 1 >= c.steps ? 'finished' : `not running${at}`;
     html += rowsOf('Design run', [['folder', S.runDir], ['state', state],
       S.progress && S.progress.left ? ['time left', S.progress.left] : null,
-      ['step', last ? `${last.step + 1} of ${c.steps}` : 'none yet'], last ? ['J', last.J.toFixed(3) + ' dB'] : null,
+      ['step', last ? `${last.step + 1} of ${c.steps}` : 'none yet'],
+      last ? ['J of the step', last.J.toFixed(3) + ' dB'] : null, scored ? ['J of the thresholded design',
+        `${scored.score.toFixed(3)} dB at step ${scored.step + 1} (worst field point ${scored.worst.toFixed(3)} dB)`] : null,
       last ? ['beta', +last.beta.toPrecision(3)] : null, last && last.s ? ['seconds per step', last.s] : null,
       ['layers', t.every((v) => v === t[0]) ? `${t.length} x ${t[0]} um` : `${t.join(', ')} um`],
       ['orders, pupil grid', `${c.orders}, ${c.ds}`]]);

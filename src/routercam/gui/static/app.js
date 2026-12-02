@@ -617,7 +617,8 @@ function props() {
       ['photodiode model', PHOTODIODE[st.photodiode]], ['unit cell', `${st.period} um (2 x 2 pixels)`],
       ['height above the photodiodes', `${st.height.toFixed(3)} um`], ['lens focus', st.focus_above === null
         ? 'on the photodiode plane' : `${side(st.focus_above)} the router (${side(st.focus)} the photodiodes)`],
-      ['pattern grid', `${st.grid} x ${st.grid}`], ['materials (index at 540 nm)', st.materials.map((m) => `${m.name} ${m.n.toFixed(2)}`
+      ['pattern grid', `${st.grid} x ${st.grid}`],
+      ['materials (index at 540 nm)', st.materials.map((m) => `${m.name} ${m.n.toFixed(2)}`
         + (m.k > 1e-4 ? ` + ${m.k.toFixed(3)}i` : '')).join('<br>')]]);
     if (S.layer >= 0 && st.layers[S.layer]) {
       const l = st.layers[S.layer];
@@ -629,8 +630,8 @@ function props() {
   }
   if (s) {
     const p4 = [0, 1, 2, 3].map((b) => s.H0[b][S.j] / s.illumination);
-    html += rowsOf(`Solution at ${wl()} nm${stepOf(s)}`, [['photodiode model', PHOTODIODE[s.photodiode]], ['orders', `${2 * s.orders + 1} x ${2 * s.orders + 1}`],
-      ['plane waves', `${s.n} (grid ${s.ds})`], ...S.state.sites.map((n, b) => [`share on ${n}`, p4[b].toFixed(3)]),
+    html += rowsOf(`Solution at ${wl()} nm${stepOf(s)}`, [['photodiode model', PHOTODIODE[s.photodiode]],
+      ['orders', `${2 * s.orders + 1} x ${2 * s.orders + 1}`], ['plane waves', `${s.n} (grid ${s.ds})`], ...S.state.sites.map((n, b) => [`share on ${n}`, p4[b].toFixed(3)]),
       ['counted in total', p4.reduce((a, b) => a + b, 0).toFixed(3)], ['electrons per counted photon', s.qe[S.j].toFixed(3)],
       s.step !== null ? ['design step', s.step + 1] : null]);
   }

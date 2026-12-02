@@ -218,7 +218,8 @@ class Project:
 
     @contextlib.contextmanager
     def kept(self):
-        """The project as it was before the block if the block raises: configure and refresh only set attributes."""
+        """The project as it was before the block if the block raises: configure, refresh and set_optics only set
+        attributes."""
         before = dict(self.__dict__)
         try:
             yield
@@ -277,8 +278,7 @@ class Project:
         """Another lens (a JSON prescription, "phone", "triplet" or "doublet" for the examples of routercam.lens, "" or
         None for the ideal pupil) and sensor size (half diagonal in mm).  A lens that the views cannot take leaves the
         optics as they were."""
-        with self.lock:
-            before = self.lens, self.half, self.lens_start, self.focus, self.ideal
+        with self.lock, self.kept():
             if lens_path in EXAMPLE_LENSES:
                 make, half = EXAMPLE_LENSES[lens_path]
                 self.lens, self.half = make(), half
@@ -290,14 +290,9 @@ class Project:
             if half_mm:
                 self.half = float(half_mm)
             self.lens_start, self.focus, self.ideal = None, math.inf, self.lens is None
-            try:
-                self.set_lens(self.lens)
-                if self.lens is not None:
-                    self.lens.paraxial()                    # as the lens view: every glass, and the power
-            except Exception:
-                self.lens, self.half, self.lens_start, self.focus, self.ideal = before
-                self.set_lens(self.lens)
-                raise
+            self.set_lens(self.lens)
+            if self.lens is not None:
+                self.lens.paraxial()                        # as the lens view: every glass, and the power
             self.lens_path = str(lens_path or "")
             self.version += 1
 

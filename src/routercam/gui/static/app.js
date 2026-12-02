@@ -714,6 +714,7 @@ $('btnPixel').onclick = () => dialog('dlgPixel', (e) => {
 
 $('btnRun').onclick = () => dialog('dlgRun', (e) => {
   const c = S.state.config;
+  S.demo = false;
   e.out.value = S.runDir || '';
   e.nlayers.value = c.layers_um.length;
   e.thick.value = c.layers_um[0];
@@ -735,8 +736,8 @@ $('btnRun').onclick = () => dialog('dlgRun', (e) => {
   try { noise = JSON.parse(e.noise.value.trim() || '{}'); } catch (err) {
     throw new Error('sensor noise: not JSON, e.g. ' + e.noise.placeholder);
   }
-  const config = { ...S.state.config, layers_um: Array(+e.nlayers.value).fill(+e.thick.value), grid: +e.grid.value,
-    orders: +e.orders.value, ds: +e.ds.value, steps: +e.steps.value, pool: +e.pool.value, photodiode: e.photodiode.value,
+  const config = { ...(S.demo ? {} : S.state.config), layers_um: Array(+e.nlayers.value).fill(+e.thick.value),
+    grid: +e.grid.value, orders: +e.orders.value, ds: +e.ds.value, steps: +e.steps.value, pool: +e.pool.value, photodiode: e.photodiode.value,
     cfa_model: e.cfa_model.value, pixel: {}, design_crops: pathOf(e.design_crops.value), filters: pathOf(e.filters.value),
     noise, lens_lr: e.lensRun.disabled ? 0 : +e.lens_lr.value,
     lens_variables: LENS_VARIABLES.filter((k) => e['lens_' + k].checked) };
@@ -751,9 +752,11 @@ $('btnRun').onclick = () => dialog('dlgRun', (e) => {
 
 $('demoPreset').onclick = () => {
   const e = $('dlgRun').querySelector('form').elements;
-  Object.entries({ nlayers: 4, thick: 0.25, grid: 32, orders: 3, ds: 0.15, steps: 60, pool: 6, threads: 1 }).forEach(([k, v]) => { e[k].value = v; });
+  Object.entries({ nlayers: 4, thick: 0.25, grid: 32, orders: 3, ds: 0.15, steps: 60, pool: 6, threads: 1, design: 'router',
+    photodiode: 'plane', cfa_model: 'ideal', noise: '', lens_lr: 0 }).forEach(([k, v]) => { e[k].value = v; });
   e.synthetic.checked = true;
   e.out.value = '';                                   // a new folder: that of the open run holds another design
+  S.demo = true;                                      // and the other settings of the design, not those of the open run
 };
 
 $('btnStop').onclick = async () => {

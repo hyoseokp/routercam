@@ -197,13 +197,16 @@ def main(argv=None):
         from .gui.server import serve
         torch.set_num_threads(args.threads or default_threads())
         project = Project()
-        if args.path:
-            project.open(args.path, _layers(args.layers) if args.layers else None)
-        if args.lens:
-            project.set_optics(args.lens, args.half_diagonal)
-        elif args.half_diagonal:                            # the lens of the views on a sensor of that size
-            project.half = args.half_diagonal
-            project.set_lens(project.lens)
+        try:
+            if args.path:
+                project.open(args.path, _layers(args.layers) if args.layers else None)
+            if args.lens:
+                project.set_optics(args.lens, args.half_diagonal)
+            elif args.half_diagonal:                        # the lens of the views on a sensor of that size
+                project.half = args.half_diagonal
+                project.set_lens(project.lens)
+        except (OSError, ValueError, TypeError, KeyError) as ex:
+            sys.exit(f"routercam gui: {ex}")
         try:
             serve(project, args.port, not args.no_browser)
         except OSError:

@@ -63,7 +63,7 @@ export class MacroView {
     const sensor = new THREE.Group();
     sensor.add(this.sensor, body);
     const t = tag('sensor');
-    t.position.copy(P(0, -0.62 * s.height, 0));
+    t.position.copy(P(-0.5 * s.width, 0.62 * s.height, 0));     // above a corner, away from the numbers of the elements
     sensor.add(t);
     this.parts.sensor = sensor;
 
@@ -100,8 +100,9 @@ export class MacroView {
       const g = new THREE.Group();
       g.add(glass, line(edge.map(([r, z]) => P(0, r, z)), 0x24506b), line(edge.map(([r, z]) => P(0, -r, z)), 0x24506b),
         line(edge.map(([r, z]) => P(r, 0, z)), 0x24506b, 0.45), line(edge.map(([r, z]) => P(-r, 0, z)), 0x24506b, 0.45));
-      const tl = tag(`${el.glass}`);
-      tl.position.copy(P(0, -1.25 * el.radius, (el.z[0] + el.z[1]) / 2));
+      const tl = tag(`${i + 1}`);                         // its number in the model tree, where its glass is listed
+      const a = 0.3 * ((geo.elements.length - 1) / 2 - i);    // below the element, fanned out to lie apart along the axis
+      tl.position.copy(P(1.25 * el.radius * Math.sin(a), -1.25 * el.radius * Math.cos(a), (el.z[0] + el.z[1]) / 2));
       g.add(tl);
       lens.add(g);
       this.parts[`element ${i + 1}`] = g;

@@ -620,6 +620,7 @@ async function poll() {
       await loadPatterns();
       if (moves) await select(S.sel.x, S.sel.y); else await refreshStack();
       tree();
+      props();                                          // the pixel of this step
       if ($('autoSolve').checked && !S.solving && S.running) solve();
     }
   } catch (e) { fail(e); }

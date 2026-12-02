@@ -748,6 +748,8 @@ class Project:
                     self.lens.to_json(start)
                 d["focus_distance_mm"] = self.focus if math.isfinite(self.focus) else 0.0
                 d.update(lens=str(out / "lens_start.json"), half_diagonal_mm=self.half)
+            else:                                           # the ideal pupil of the project, on the sensor of the views
+                d.update(lens="", focus_distance_mm=0.0, half_diagonal_mm=self.half)
             cfg, _ = config_from(d)
             (out / "gui_config.json").write_text(json.dumps(dataclasses.asdict(cfg), indent=1))
             env = dict(os.environ, OMP_NUM_THREADS=str(threads), MKL_NUM_THREADS=str(threads), PYTHONIOENCODING="utf-8",

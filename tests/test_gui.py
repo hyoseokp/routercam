@@ -292,6 +292,23 @@ def test_run_started_from_the_page(tmp_path, idle_runs):
     assert st["exit"] not in (None, 0) and not st["stopped"] and p.log is None
 
 
+def test_run_started_with_the_ideal_pupil(tmp_path, idle_runs):
+    """Start with the ideal pupil chosen in Optics designs with the ideal pupil, also from the settings of a run behind a
+    lens, and the views keep the size of the sensor."""
+    start, run = tmp_path / "triplet.json", tmp_path / "run"
+    lens.example_triplet().to_json(start)
+    run.mkdir()
+    cfg = DesignConfig(layers_um=(0.25, 0.25), grid=32, lens=str(start), half_diagonal_mm=1.8, focus_distance_mm=100.0)
+    (run / "config.json").write_text(json.dumps(dataclasses.asdict(cfg)))
+    p = Project()
+    p.open(run)
+    p.set_optics(None, 2.0)
+    p.start_run(tmp_path / "ideal", dict(p.state()["config"], steps=1), synthetic=True)
+    got = json.loads((tmp_path / "ideal" / "gui_config.json").read_text())
+    assert (got["lens"], got["focus_distance_mm"], got["half_diagonal_mm"]) == ("", 0.0, 2.0)
+    assert p.lens is None and p.half == 2.0
+
+
 def test_no_folder_given(tmp_path, monkeypatch, idle_runs):
     """An empty output folder or path is refused, not taken for the working directory of the server."""
     monkeypatch.chdir(tmp_path)

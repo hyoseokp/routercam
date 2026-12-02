@@ -271,13 +271,16 @@ class Project:
             d = {k: v for k, v in fields.items() if k in PIXEL_FIELDS and k != "filters"}
             if isinstance(d.get("arc"), list):
                 d["arc"] = tuple(d["arc"])
+            px = dataclasses.replace(self.cfa_pixel if cfa else self.pixel, **d)
+            if px.dti_depth_um > px.si_depth_um:
+                raise ValueError("the trenches are deeper than the silicon")
+            if photodiode and photodiode not in ("plane", "column", "volume", "dti"):
+                raise ValueError("photodiode must be plane, column, volume or dti")
             if cfa:
-                self.cfa_pixel = dataclasses.replace(self.cfa_pixel, **d)
+                self.cfa_pixel = px
             else:
-                self.pixel = dataclasses.replace(self.pixel, **d)
+                self.pixel = px
             if photodiode:
-                if photodiode not in ("plane", "column", "volume", "dti"):
-                    raise ValueError("photodiode must be plane, column, volume or dti")
                 self.photodiode, self.plane = photodiode, photodiode == "plane"
             self.version += 1
 

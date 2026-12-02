@@ -101,6 +101,15 @@ def test_prescription_that_cannot_be_traced(project, tmp_path):
     assert p.lens_geometry()["name"] == "triplet 5 mm f/4"
 
 
+def test_pixel_settings_that_cannot_be(project):
+    """Trenches deeper than the silicon, or a photodiode model that does not exist, are refused, and nothing changes."""
+    p = project
+    for fields, photodiode in ((dict(dti_depth_um=5.0, si_depth_um=3.0), None), (dict(spacer_um=2.0), "silicon")):
+        with pytest.raises(ValueError):
+            p.set_pixel(fields, photodiode=photodiode)
+    assert p.pixel.dti_depth_um == 0.0 and p.pixel.spacer_um == 1.25 and p.photodiode == "plane"
+
+
 def test_router_on_color_filters(project):
     """The third device: the filters of the color-filter pixel on the photodiodes under the router, the distance from the
     router to the photodiodes kept; the filters absorb, and most where the router sends the wrong color."""

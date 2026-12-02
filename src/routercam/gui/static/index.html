@@ -95,7 +95,7 @@ from its folder"><input id="autoSolve" type="checkbox"> after each step</label>
   <label>Run folder of routercam design, or a design file (npz with mask and a)
     <input name="path" type="text" size="64" placeholder="runs/design1" required></label>
   <label>Layer thicknesses of a design file (um)<input name="layers" type="text" placeholder="0.25x16"></label>
-  <menu><button value="cancel" formnovalidate>Cancel</button>
+  <menu><button type="button" value="cancel">Cancel</button>
     <button value="ok" class="primary">Open</button></menu></form></dialog>
 
 <dialog id="dlgOptics"><form method="dialog"><h3>Optics</h3>
@@ -105,7 +105,7 @@ from its folder"><input id="autoSolve" type="checkbox"> after each step</label>
     <option value="file">prescription file</option></select></label>
   <label>Prescription (JSON of routercam.lens)<input name="lens" type="text" size="64" required></label>
   <label>Half diagonal of the sensor (mm)<input name="half" type="number" step="any" min="0.1"></label>
-  <menu><button value="cancel" formnovalidate>Cancel</button>
+  <menu><button type="button" value="cancel">Cancel</button>
     <button value="ok" class="primary">Apply</button></menu></form></dialog>
 
 <dialog id="dlgPixel"><form method="dialog"><h3>Pixel</h3>
@@ -124,15 +124,15 @@ from its folder"><input id="autoSolve" type="checkbox"> after each step</label>
     <label>Microlens height (um)<input name="cfa_ml_height_um" type="number" step="any" min="0.05"></label>
     <label>Filter thickness (um)<input name="cfa_cf_um" type="number" step="any" min="0.1"></label>
     <label>Grid between the filters (um)<input name="cfa_grid_width_um" type="number" step="any" min="0"></label></fieldset>
-  <menu><button value="cancel" formnovalidate>Cancel</button>
+  <menu><button type="button" value="cancel">Cancel</button>
     <button value="ok" class="primary">Apply</button></menu></form></dialog>
 
 <dialog id="dlgRun"><form method="dialog"><h3>Design run</h3>
   <label>Output folder<input name="out" type="text" size="64" placeholder="runs/design1" required></label>
-  <div class="row"><label>Layers<input name="nlayers" type="number" min="1" max="40"></label>
+  <div class="row"><label>Layers<input name="nlayers" type="number" min="1"></label>
     <label>Thickness (um)<input name="thick" type="number" step="any" min="0.02"></label>
-    <label>Grid<input name="grid" type="number" min="16" max="256" step="16"></label>
-    <label>Orders<input name="orders" type="number" min="1" max="12"></label></div>
+    <label>Grid<input name="grid" type="number" min="16" max="256"></label>
+    <label>Orders<input name="orders" type="number" min="1"></label></div>
   <div class="row"><label>Pupil grid<input name="ds" type="number" step="any" min="0.02"></label>
     <label>Steps<input name="steps" type="number" min="1"></label>
     <label>Field points (and 3 near the center)<input name="pool" type="number" min="2"></label>
@@ -162,7 +162,7 @@ from its folder"><input id="autoSolve" type="checkbox"> after each step</label>
     from the router to the photodiodes set in Pixel; with a learning rate above zero the run changes the lens step by
     step, and the views follow.</p>
   <menu><button type="button" id="demoPreset" title="Four layers, 32 x 32 grid, synthetic scenes: 10 to 20 seconds per step
-on one CPU thread">Small demo</button><button value="cancel" formnovalidate>Cancel</button>
+on one CPU thread">Small demo</button><button type="button" value="cancel">Cancel</button>
     <button value="ok" class="primary">Start</button></menu></form></dialog>
 
 <script type="module" src="app.js"></script>

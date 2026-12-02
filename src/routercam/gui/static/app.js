@@ -743,6 +743,7 @@ function dialog(id, fill, done) {
   const d = $(id), f = d.querySelector('form');
   fill(f.elements);
   d.returnValue = '';
+  f.querySelector('button[value=cancel]').onclick = () => d.close();    // a plain button: Enter presses the primary one
   d.onclose = async () => {
     if (d.returnValue !== 'ok') return;
     try { await done(f.elements); } catch (e) {

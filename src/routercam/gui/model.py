@@ -187,6 +187,8 @@ class Project:
         [L, N, N] and a [L], or theta, a and beta); layers_um: the layer thicknesses of a design file."""
         path = Path(path)
         with self.lock:
+            if not path.exists():
+                raise ValueError(f"{path}: no such run folder or design file")
             if path.is_dir():
                 if not (path / "config.json").exists():
                     raise ValueError(f"{path} is not a design run (no config.json)")
@@ -229,7 +231,10 @@ class Project:
                 make, half = EXAMPLE_LENSES[lens_path]
                 self.lens, self.half = make(), half
             else:
-                self.lens = Lens.from_json(lens_path) if lens_path else None
+                try:
+                    self.lens = Lens.from_json(lens_path) if lens_path else None
+                except (OSError, UnicodeDecodeError, json.JSONDecodeError, KeyError, TypeError) as ex:
+                    raise ValueError(f"{lens_path}: no such file or not a lens prescription") from ex
             if half_mm:
                 self.half = float(half_mm)
             self.lens_start, self.focus, self.ideal = None, math.inf, self.lens is None

@@ -94,7 +94,8 @@ def test_lens_views(project, tmp_path):
 
 
 def test_prescription_that_cannot_be_traced(project, tmp_path):
-    """A prescription with a glass that is not known is refused, also with a run open, and the lens stays."""
+    """A prescription with a glass that is not known is refused, also with a run open, as are a file that is not there
+    and one that holds no prescription, and the lens stays."""
     p, bad, run = project, tmp_path / "bad.json", tmp_path / "run"
     bad.write_text(json.dumps(dict(surfaces=[dict(curvature=0.2, thickness=0.5, glass="unobtainium", semi_diameter=1.0,
                                                   stop=True), dict(curvature=-0.2, thickness=4.5, semi_diameter=1.0)])))
@@ -103,6 +104,9 @@ def test_prescription_that_cannot_be_traced(project, tmp_path):
     p.set_optics("triplet")
     with pytest.raises(KeyError):
         p.set_optics(str(bad))
+    for path in (tmp_path / "none.json", run / "config.json", tmp_path / "design.npz"):
+        with pytest.raises(ValueError, match="no such file or not a lens prescription"):
+            p.set_optics(str(path))
     assert p.lens_geometry()["name"] == "triplet 5 mm f/4" and p.half == 1.8
     p.open(run)                                               # a run laid out for infinity: the lens is not traced
     p.set_optics("triplet")
@@ -237,13 +241,16 @@ def test_run_watched_from_its_folder(tmp_path):
 
 
 def test_run_folder_that_does_not_load(tmp_path):
-    """A run folder whose settings do not load (unknown fields, a file being written) leaves the project as it was."""
+    """A run folder whose settings do not load (unknown fields, a file being written) leaves the project as it was, and
+    a path that does not exist is refused in plain words."""
     p = Project()
     for text, error in (('{"layers_um": [0.25], "unknown": 1}', TypeError), ('{"layers_um": [0.2', ValueError)):
         (tmp_path / "config.json").write_text(text)
         with pytest.raises(error):
             p.open(tmp_path)
         assert p.run_dir is None and p.run_state()["dir"] is None
+    with pytest.raises(ValueError, match="no such run folder or design file"):
+        p.open(tmp_path / "rn")
 
 
 def test_lens_that_a_run_moves(tmp_path):

@@ -14,7 +14,7 @@ input[type=number], input[type=text], select { border: 1px solid var(--line); bo
 input[type=number] { width: 62px; }
 
 #ribbon { display: flex; align-items: stretch; gap: 0; background: linear-gradient(#fafbfc, #e9ecef);
-  border-bottom: 1px solid var(--line); padding: 0 6px; flex: none; overflow-x: auto; }
+  border-bottom: 1px solid var(--line); padding: 0 6px; flex: none; flex-wrap: wrap; }
 #ribbon .brand { font-weight: 700; font-size: 15px; letter-spacing: .5px; color: var(--accent); align-self: center;
   padding: 0 10px 0 4px; }
 #ribbon .group { display: flex; flex-direction: column; justify-content: space-between; padding: 5px 8px 2px;

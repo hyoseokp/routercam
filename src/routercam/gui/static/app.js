@@ -708,8 +708,7 @@ async function poll() {
     const left = live && r.per_step && done < r.steps ? timeText((r.steps - done) * r.per_step) : '';
     S.progress = { left, written: r.age === null ? null : Date.now() - 1000 * r.age };
     const rest = left ? `, ${left} left` : '';
-    badge.textContent = live ? `${r.running ? 'running' : 'following'}, step ${done} of ${r.steps} `
-      + `(${Math.round(100 * done / r.steps)} %)${rest}`
+    badge.textContent = live ? `${r.running ? 'running' : 'following'}, step ${done} of ${r.steps}`
       : r.dir ? (r.stopped ? `stopped at step ${done} of ${r.steps}` : r.exit ? `stopped (exit ${r.exit})`
         : `step ${done} of ${r.steps}`) : 'no run';
     badge.className = 'badge' + (live ? ' running' : r.exit && !r.stopped ? ' failed' : '');

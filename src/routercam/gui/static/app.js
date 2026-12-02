@@ -384,7 +384,7 @@ function drawPupil() {
       title: S.wave >= 0 ? `plane wave ${S.wave + 1}` : 'whole pupil (uniform light)' });
     const m = S.wave >= 0 && S.waveMap ? S.waveMap : s.maps[S.j];
     PL.heat($('waveCanvas'), m.data, m.max, rgb(), 190);
-    $('waveCap').textContent = `${wl()} nm, ${S.wave >= 0 ? 'this plane wave' : 'uniform light'}`;
+    $('waveCap').textContent = `${wl()} nm, ${S.wave >= 0 ? 'this plane wave' : 'whole pupil'}`;
   } else PL.lines($('waveSpectrum'), [], { empty: 'Solve to see the response of the plane waves' });
   $('waveFig').style.visibility = s ? 'visible' : 'hidden';
 }

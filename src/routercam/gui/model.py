@@ -79,6 +79,15 @@ def stop_samples(radius):
     return np.array(pts)
 
 
+def glass_name(g):
+    """A glass as the views name it: its name, or the index (and Abbe number) that gives a model glass."""
+    if isinstance(g, str):
+        return g
+    if isinstance(g, (int, float)):
+        return f"n {g:.3f}"
+    return f"n {g[0]:.3f}, V {g[1]:.1f}"
+
+
 def lens_data(lens):
     """Of a lens: its glass elements as closed outlines [[r, z], ...] (mm, z = 0 at the sensor) to be turned around the
     axis, the z of its vertices, its paraxial data and a row per surface."""
@@ -92,10 +101,10 @@ def lens_data(lens):
         front = np.interp(r, radii[i], sags[i]) + zv[i]
         back = np.interp(r, radii[i + 1], sags[i + 1]) + zv[i + 1]
         outline = np.r_[np.c_[r, front], np.c_[r[::-1], back[::-1]]]
-        elements.append(dict(outline=outline.tolist(), glass=str(g), index=float(lens.index(g, 0.5876)),
+        elements.append(dict(outline=outline.tolist(), glass=glass_name(g), index=float(lens.index(g, 0.5876)),
                              z=[float(zv[i]), float(zv[i + 1])], radius=float(R)))
-    rows = [dict(curvature=s.curvature, thickness=s.thickness, conic=s.conic, aspheres=list(s.aspheres), glass=str(s.glass),
-                 stop=s.stop) for s in lens.surfaces]
+    rows = [dict(curvature=s.curvature, thickness=s.thickness, conic=s.conic, aspheres=list(s.aspheres),
+                 glass=glass_name(s.glass), stop=s.stop) for s in lens.surfaces]
     return elements, zv, lens.paraxial(), rows
 
 

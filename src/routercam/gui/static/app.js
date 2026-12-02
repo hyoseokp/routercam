@@ -414,8 +414,9 @@ function tree() {
     macro.setVisible(name, on);
   } } });
   node(t, 'Optics', { head: true });
-  part('lens', S.geo.name, S.geo.ideal ? '' : `f/${S.geo.fno.toFixed(1)}`);
-  S.geo.elements.forEach((el, i) => part(`element ${i + 1}`, `element ${i + 1}`, `${el.glass}, n ${el.index.toFixed(3)}`));
+  part('lens', S.geo.name, S.geo.ideal || S.geo.name.includes('f/') ? '' : `f/${S.geo.fno.toFixed(1)}`);
+  S.geo.elements.forEach((el, i) => part(`element ${i + 1}`, `element ${i + 1}`,
+    el.glass.startsWith('n ') ? el.glass : `${el.glass}, n ${el.index.toFixed(3)}`));
   if (S.geo.start) part('start lens', 'lens at the start of the run', 'dashed');
   if (S.geo.focus && S.geo.focus.rest) part('lens at infinity', 'lens focused at infinity', 'dashed');
   part('stop', 'aperture stop', `r ${S.geo.stop.radius.toFixed(3)} mm`);

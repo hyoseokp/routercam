@@ -72,7 +72,7 @@ aside#right { border-right: 0; border-left: 1px solid var(--line); width: 262px;
   border-radius: 2px; padding: 2px 8px; }
 .tools label { display: flex; align-items: center; gap: 4px; white-space: nowrap; }
 .tools.low { top: 44px; }
-.tools.views { left: auto; right: 8px; top: 6px; gap: 4px; padding: 2px 4px; }
+.tools .views { display: flex; gap: 4px; }
 .tools input[type=range] { width: 84px; }
 .scalebar { position: absolute; right: 12px; bottom: 10px; text-align: center; color: #26323d; pointer-events: none;
   z-index: 2; }

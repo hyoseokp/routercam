@@ -63,7 +63,7 @@ export class MacroView {
     const sensor = new THREE.Group();
     sensor.add(this.sensor, body);
     const t = tag('sensor');
-    t.position.copy(P(-0.5 * s.width, 0.62 * s.height, 0));     // above a corner, away from the numbers of the elements
+    t.position.copy(P(0.5 * s.width, 0.62 * s.height, 0));      // above a corner, away from the numbers of the elements
     sensor.add(t);
     this.parts.sensor = sensor;
 

@@ -55,11 +55,11 @@ export class Viewport {
     this.box = new THREE.Box3(new THREE.Vector3(-1, -1, -1), new THREE.Vector3(1, 1, 1));
 
     this.triad = new THREE.Scene();
-    const colors = ['#c62828', '#2e7d32', '#1565c0'];
+    const colors = { x: '#c62828', y: '#2e7d32', z: '#1565c0' };            // by the name of the axis, in both views
     [[1, 0, 0], [0, 1, 0], [0, 0, 1]].forEach((d, i) => {
-      const v = new THREE.Vector3(...d);
-      this.triad.add(new THREE.ArrowHelper(v, new THREE.Vector3(), 0.72, colors[i], 0.22, 0.13));
-      const s = axisLabel(axes[i], colors[i]);
+      const v = new THREE.Vector3(...d), color = colors[axes[i]];
+      this.triad.add(new THREE.ArrowHelper(v, new THREE.Vector3(), 0.72, color, 0.22, 0.13));
+      const s = axisLabel(axes[i], color);
       s.position.copy(v.multiplyScalar(0.92));
       this.triad.add(s);
     });

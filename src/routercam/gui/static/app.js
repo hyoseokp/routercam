@@ -85,6 +85,12 @@ async function reload(fit = true) {
   S.geo = await api('lens');
   S.version = S.state.version;
   S.sols = {};
+  if (S.state.run_dir !== S.runDir) {                 // another folder: its rows and its state are asked for anew
+    S.runDir = S.state.run_dir;
+    S.rows = [];
+    S.followed = false;
+    S.progress = null;
+  }
   const c = S.state.config;
   $('orders').value = Math.min(c.orders, 6);
   $('ds').value = S.state.ds;
@@ -106,6 +112,7 @@ async function reload(fit = true) {
   if (Math.hypot(S.sel.x, S.sel.y) > lim) S.sel = { x: 0, y: 0 };
   await select(S.sel.x, S.sel.y, fit);
   await loadPatterns();
+  drawRun();
 }
 
 async function select(x, y, fit = false) {
@@ -542,10 +549,13 @@ function props() {
 async function poll() {
   try {
     const r = await api('run', { since: S.rows.length });
-    if (r.dir !== S.runDir || r.n < S.rows.length) {
-      S.runDir = r.dir;
+    if (r.dir !== S.runDir || r.config_version !== S.state.config_version) {    // another folder or new settings
+      await reload(false);
+      return poll();
+    }
+    if (r.n < S.rows.length) {                        // a shorter history: it is asked for anew
       S.rows = [];
-      return;
+      return poll();
     }
     const grew = r.rows.length > 0, was = S.running;
     S.rows.push(...r.rows);
@@ -723,4 +733,4 @@ $('showMap').onchange = () => micro.setOptions({ map: $('showMap').checked });
 $('repeat').onchange = () => micro.setOptions({ repeat: $('repeat').checked });
 window.addEventListener('resize', () => { if (S.state) { draw(); drawRun(); } });
 
-reload().then(() => { drawRun(); status('ready'); setInterval(poll, 1500); poll(); }).catch(fail);
+reload().then(() => { status('ready'); setInterval(poll, 1500); poll(); }).catch(fail);

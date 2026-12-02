@@ -133,6 +133,7 @@ class Project:
         self.ideal, self.plane = False, False               # the user chose the ideal pupil, the photodiode plane
         self.run_dir, self.proc, self.log = None, None, None
         self.jobs, self.solves, self.version = {}, 0, 0
+        self.config_version = int(time.time() * 1000)     # raised by configure; a server started later never repeats it
         self.configure(DesignConfig())
 
     @staticmethod
@@ -198,6 +199,7 @@ class Project:
         self.a = np.asarray(cfg.heights(), float)
         self.hist, self.mtime, self.written = [], mtime, None   # written: file time of the last new rows of the history
         self.version += 1
+        self.config_version += 1
 
     @contextlib.contextmanager
     def kept(self):
@@ -376,6 +378,7 @@ class Project:
                         lens=(self.lens.name or "lens") if self.lens is not None else None,
                         focus=self.focus if math.isfinite(self.focus) else None,
                         run_dir=str(self.run_dir) if self.run_dir else None, version=self.version,
+                        config_version=self.config_version,
                         devices=["cpu"] + (["cuda"] if self.cuda() else []), threads=torch.get_num_threads(),
                         pool=[list(p) for p in design_pool(c.pool, c.cra_corner)])
 
@@ -626,17 +629,24 @@ class Project:
     # ---- design run
 
     def refresh(self):
-        """Read history.json, theta.npz and lens.json (a run that moves its lens) of the run folder if they changed; a
-        file being written is read next time."""
+        """Read config.json (a run resumed with other settings), history.json, theta.npz and lens.json (a run that moves
+        its lens) of the run folder if they changed; a file being written is read next time, and settings that do not
+        load leave those of the project."""
         if self.run_dir is None:
             return
-        for name in ("history.json", "theta.npz", "lens.json"):
+        for name in ("config.json", "history.json", "theta.npz", "lens.json"):
             f = self.run_dir / name
             try:
                 mt = f.stat().st_mtime_ns
                 if self.mtime.get(name) == mt:
                     continue
-                if name == "history.json":
+                if name == "config.json":                  # compared as JSON: a copy of the same settings changes nothing
+                    cfg, left = config_from(json.loads(f.read_text()))
+                    new, old = (json.dumps(dataclasses.asdict(c), sort_keys=True) for c in (cfg, self.cfg))
+                    if new != old:
+                        with self.kept():
+                            self.configure(cfg, left=left)
+                elif name == "history.json":
                     hist = json.loads(f.read_text())
                     if self.written is None or hist != self.hist:  # a copy of the same rows is no step of the run
                         self.written = mt / 1e9
@@ -661,7 +671,7 @@ class Project:
                             self.pixel = dataclasses.replace(self.pixel, gap_um=gap)
                         self.version += 1
                 self.mtime[name] = mt
-            except (OSError, ValueError, EOFError, KeyError, zipfile.BadZipFile):
+            except (OSError, ValueError, TypeError, EOFError, KeyError, zipfile.BadZipFile):
                 continue
 
     def run_state(self, since=0):
@@ -682,7 +692,8 @@ class Project:
             return dict(dir=str(self.run_dir) if self.run_dir else None, running=running, n=len(self.hist), age=age,
                         per_step=sum(took) / len(took) if took else None,
                         rows=self.hist[since:], version=self.version, step=self.step, beta=self.beta,
-                        steps=self.cfg.steps, exit=None if self.proc is None or running else self.proc.returncode, log=tail)
+                        config_version=self.config_version, steps=self.cfg.steps,
+                        exit=None if self.proc is None or running else self.proc.returncode, log=tail)
 
     def start_run(self, out_dir, config, init=0.5, device="cpu", synthetic=False, threads=1, on_filters=False):
         """Start routercam design in a process of its own (or resume the run of out_dir) and watch its folder.  config: fields

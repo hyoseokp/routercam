@@ -301,6 +301,26 @@ def test_focus_and_gap_stored_with_a_design(project, tmp_path):
     assert p.cfg.gap_lr == 0 and p.pixel.gap_um == 0.3
 
 
+def test_settings_of_a_run_that_change(tmp_path):
+    """A run resumed with other settings rewrites config.json: the project takes them, with a new version of the settings
+    that tells the page to load them anew.  The same settings written again change nothing, settings that do not load
+    leave those of the project, and a new project never repeats a version of the settings."""
+    cfg = DesignConfig(layers_um=(0.25, 0.25), grid=32, steps=10)
+    (tmp_path / "config.json").write_text(json.dumps(dataclasses.asdict(cfg)))
+    p = Project()
+    p.open(tmp_path)
+    c = p.state()["config_version"]
+    (tmp_path / "config.json").write_text(json.dumps(dataclasses.asdict(cfg), indent=1))
+    assert p.run_state()["config_version"] == c
+    (tmp_path / "config.json").write_text(json.dumps(dataclasses.asdict(dataclasses.replace(cfg, steps=20))))
+    st = p.run_state()
+    assert st["steps"] == 20 and st["config_version"] > c and p.state()["config_version"] == st["config_version"]
+    (tmp_path / "cut.json").write_text('{"name": "cut", "surf')
+    (tmp_path / "config.json").write_text(json.dumps(dataclasses.asdict(dataclasses.replace(cfg, lens=str(tmp_path / "cut.json")))))
+    assert p.run_state()["config_version"] == st["config_version"] and p.cfg.steps == 20 and p.run_dir == tmp_path
+    assert Project().config_version > st["config_version"]
+
+
 def test_run_followed_by_its_rows(tmp_path):
     """A copy of the files of a run that brings no new step, as a mirror of a folder makes, leaves the time of the last
     step and the version: a run that has stopped is not followed for ever, and the same step is not shown again."""

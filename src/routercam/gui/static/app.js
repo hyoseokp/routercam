@@ -1,7 +1,7 @@
 // State of the page and its wiring: requests to the server, the two 3D views, the plots, the model tree and the dialogs.
 import * as THREE from 'three';
 import { Viewport } from './viewport.js';
-import { MacroView } from './macro.js';
+import { MacroView, SOLVED_RING } from './macro.js';
 import { MicroView, MATERIAL, bytes } from './micro.js';
 import * as PL from './plots.js';
 
@@ -64,7 +64,7 @@ const macroVp = new Viewport($('macro'), { up: [0, 0, 1], axes: ['z', 'x', 'y'],
 const microVp = new Viewport($('micro'), { up: [0, 0, 1], axes: ['x', 'y', 'z'], unit: 'um',
   views: { iso: [0.75, -1, 0.7], top: [0, -0.002, 1], front: [0, -1, 0], side: [1, 0, 0] } });
 const macro = new MacroView(macroVp, (x, y) => {    // a click on the ring of a solved point selects that point
-  const s = Object.values(S.sols).find((q) => Math.hypot(q.x - x, q.y - y) < 0.055 * S.state.half);
+  const s = Object.values(S.sols).find((q) => Math.hypot(q.x - x, q.y - y) < SOLVED_RING * S.state.half);
   select(s ? s.x : x, s ? s.y : y);
 });
 const micro = new MicroView(microVp, (k) => selectLayer(k));

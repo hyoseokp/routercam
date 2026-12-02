@@ -6,6 +6,8 @@ import { tag, dispose, shown } from './viewport.js';
 const P = (x, y, z) => new THREE.Vector3(z, x, y);
 const FACE = new THREE.Quaternion().setFromRotationMatrix(                    // a plane of the xy of the lens, normal z
   new THREE.Matrix4().makeBasis(new THREE.Vector3(0, 1, 0), new THREE.Vector3(0, 0, 1), new THREE.Vector3(1, 0, 0)));
+// Outer radius of the ring of a solved point over the half diagonal: a click within it selects the point.
+export const SOLVED_RING = 0.055;
 
 function sensorTexture() {
   const c = document.createElement('canvas');
@@ -159,32 +161,28 @@ export class MacroView {
     this.vp.dirty = true;
   }
 
-  // Sensor points [x, y] of the present design step.
-  setActive(points) {
-    dispose(this.active);
+  // Rings in the group at the sensor points [x, y], from r0 to r1 times the half diagonal and z times it in front.
+  rings(group, points, r0, r1, color, z) {
+    dispose(group);
     const h = this.geo.sensor.half;
     for (const [x, y] of points) {
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.03 * h, 0.042 * h, 24),
-        new THREE.MeshBasicMaterial({ color: 0xffb300, side: THREE.DoubleSide }));
+      const ring = new THREE.Mesh(new THREE.RingGeometry(r0 * h, r1 * h, 32),
+        new THREE.MeshBasicMaterial({ color, side: THREE.DoubleSide }));
       ring.quaternion.copy(FACE);
-      ring.position.copy(P(x, y, -0.005 * h));
-      this.active.add(ring);
+      ring.position.copy(P(x, y, -z * h));
+      group.add(ring);
     }
     this.vp.dirty = true;
   }
 
-  // Sensor points [x, y] that have a solution, as rings of 5.5 % of the half diagonal around those of setActive.
+  // Sensor points [x, y] of the present design step.
+  setActive(points) {
+    this.rings(this.active, points, 0.03, 0.042, 0xffb300, 0.005);
+  }
+
+  // Sensor points [x, y] that have a solution, as rings around those of setActive.
   setSolved(points) {
-    dispose(this.solved);
-    const h = this.geo.sensor.half;
-    for (const [x, y] of points) {
-      const ring = new THREE.Mesh(new THREE.RingGeometry(0.046 * h, 0.055 * h, 32),
-        new THREE.MeshBasicMaterial({ color: 0x1f6fb2, side: THREE.DoubleSide }));
-      ring.quaternion.copy(FACE);
-      ring.position.copy(P(x, y, -0.007 * h));
-      this.solved.add(ring);
-    }
-    this.vp.dirty = true;
+    this.rings(this.solved, points, 0.046, SOLVED_RING, 0x1f6fb2, 0.007);
   }
 
   // rays: paths [[x, y, z], ...] of the server, the chief ray first.

@@ -779,7 +779,8 @@ $('btnOptics').onclick = () => dialog('dlgOptics', (e) => {         // the optic
 }, async (e) => {
   const lens = e.kind.value === 'file' ? pathOf(e.lens.value) : e.kind.value;
   if (e.kind.value === 'file' && !lens) throw new Error('give the prescription file of the lens');
-  const half = e.kind.value === 'file' || !lens || +e.half.value !== S.state.half ? e.half.value : '';   // or that of the example
+  const half = e.kind.value === 'file' || !lens || lens === S.state.lens_path || +e.half.value !== S.state.half
+    ? e.half.value : '';                              // or the sensor of another example lens
   await api('optics', { lens, half }, true);
   if (await reload()) status(`optics: ${S.state.lens || 'ideal pupil'}, half diagonal ${S.state.half} mm`);
 });

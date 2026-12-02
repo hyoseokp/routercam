@@ -110,6 +110,8 @@ async function reload(fit = true) {
     S.followed = false;
     S.progress = null;
   }
+  const parts = (S.state.opened || '').split(/[\\/]/).filter(Boolean);     // the tab named by the run or design file
+  document.title = parts.length ? `${parts.slice(-2).join('/')} - RouterCam` : 'RouterCam';
   const c = S.state.config;
   $('orders').value = Math.min(c.orders, 6);
   $('ds').value = S.state.ds;
@@ -572,7 +574,7 @@ function props() {
       last ? ['beta', last.beta.toFixed(0)] : null, last && last.s ? ['seconds per step', last.s] : null,
       ['layers', t.every((v) => v === t[0]) ? `${t.length} x ${t[0]} um` : `${t.join(', ')} um`],
       ['orders, pupil grid', `${c.orders}, ${c.ds}`]]);
-  }
+  } else if (S.state.opened) html += rowsOf('Design', [['design file', S.state.opened]]);
   p.innerHTML = html;
 }
 
@@ -674,7 +676,7 @@ function dialog(id, fill, done) {
   d.showModal();
 }
 
-$('btnOpen').onclick = () => dialog('dlgOpen', (e) => { e.path.value = S.runDir || ''; }, async (e) => {
+$('btnOpen').onclick = () => dialog('dlgOpen', (e) => { e.path.value = S.state.opened || ''; }, async (e) => {
   await api('open', { path: pathOf(e.path.value), layers: e.layers.value.trim() }, true);
   S.rows = [];
   if (await reload()) status(`opened ${pathOf(e.path.value)}`);

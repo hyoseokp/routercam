@@ -37,6 +37,7 @@ def project(tmp_path):
     assert p.state()["notes"] == ["filter curves: synthetic (no filter file)"]      # no note on optics or pixel now
     p.open(tmp_path / "design.npz", (0.25, 0.25))
     assert p.lens is None and p.photodiode == "plane" and p.half == 3.0
+    assert p.state()["opened"] == str(tmp_path / "design.npz") and p.state()["run_dir"] is None   # named by the page
     p.cfg = dataclasses.replace(p.cfg, orders=2, ds=0.2)
     p.ds = 0.2
     return p
@@ -275,6 +276,7 @@ def test_run_started_from_the_page(tmp_path, idle_runs):
     cfg = dict(layers_um=[0.25, 0.25], grid=32)
     p.start_run(tmp_path / "a", cfg, synthetic=True)
     assert idle_runs[0].env["PYTHONUNBUFFERED"] == "1" and p.run_state()["running"]
+    assert p.state()["opened"] == str(tmp_path / "a")
     (tmp_path / "a" / "config.json").write_text((tmp_path / "a" / "gui_config.json").read_text())     # as the run writes it
     (tmp_path / "b").mkdir()
     (tmp_path / "b" / "config.json").write_text((tmp_path / "a" / "config.json").read_text())
@@ -391,7 +393,7 @@ def test_run_folder_of_another_version(tmp_path):
     (tmp_path / "config.json").write_text(json.dumps(d))
     p = Project()
     p.open(tmp_path)
-    assert p.cfg.steps == 7 and p.pixel.gap_um == 0.2
+    assert p.cfg.steps == 7 and p.pixel.gap_um == 0.2 and p.state()["opened"] == str(tmp_path)
     assert p.state()["notes"][0] == "settings of another version of routercam, left out: field_order, pixel.sparkle"
 
 

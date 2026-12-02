@@ -133,6 +133,7 @@ class Project:
         self.ideal, self.plane = False, False               # the user chose the ideal pupil, the photodiode plane
         self.run_dir, self.proc, self.log = None, None, None
         self.proc_dir, self.stopped = None, False           # the folder of that process, and whether Stop ended it
+        self.opened = None                                  # the run folder or the design file that is open
         self.jobs, self.solves, self.version = {}, 0, 0
         self.config_version = int(time.time() * 1000)     # raised by configure; a server started later never repeats it
         self.configure(DesignConfig())
@@ -228,7 +229,7 @@ class Project:
                     raise ValueError(f"{path} is not a design run (no config.json)")
                 cfg, left = config_from(json.loads((path / "config.json").read_text()))
                 with self.kept():                           # a folder that does not load leaves the project as it was
-                    self.run_dir = path
+                    self.run_dir = self.opened = path
                     self.configure(cfg, left=left)
                     self.refresh()
                 return
@@ -246,7 +247,7 @@ class Project:
                 raise ValueError(f"{path} has {L} layers, {len(layers_um)} thicknesses were given")
             layers = tuple(layers_um) if layers_um else self.cfg.layers_um
             guessed = len(layers) != L
-            self.run_dir = None
+            self.run_dir, self.opened = None, path
             self.configure(dataclasses.replace(self.cfg, layers_um=(0.25,) * L if guessed else layers,
                                                grid=int(arr.shape[-1])), self.lens)
             if guessed:
@@ -383,7 +384,8 @@ class Project:
                         filters=np.asarray(self.filters).tolist(),
                         lens=(self.lens.name or "lens") if self.lens is not None else None, lens_path=self.lens_path,
                         focus=self.focus if math.isfinite(self.focus) else None,
-                        run_dir=str(self.run_dir) if self.run_dir else None, version=self.version,
+                        run_dir=str(self.run_dir) if self.run_dir else None,
+                        opened=str(self.opened) if self.opened else None, version=self.version,
                         config_version=self.config_version,
                         devices=["cpu"] + (["cuda"] if self.cuda() else []), threads=torch.get_num_threads(),
                         pool=[list(p) for p in design_pool(c.pool, c.cra_corner)])
@@ -767,7 +769,7 @@ class Project:
             self.proc = subprocess.Popen([sys.executable, "-m", "routercam.cli", "design", str(out / "gui_config.json"), str(out),
                                           "--init", str(init), "--device", device], stdout=self.log,
                                          stderr=subprocess.STDOUT, env=env)
-            self.run_dir, self.proc_dir, self.stopped = out, out, False
+            self.run_dir, self.proc_dir, self.opened, self.stopped = out, out, out, False
             self.configure(cfg)
             if (out / "config.json").exists():              # the settings of the run it resumes, until it writes these
                 self.mtime["config.json"] = (out / "config.json").stat().st_mtime_ns

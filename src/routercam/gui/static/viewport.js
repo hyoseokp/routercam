@@ -163,6 +163,10 @@ export class Viewport {
 export function dispose(group) {
   group.traverse((o) => {
     if (o.geometry) o.geometry.dispose();
+    if (o.material) {
+      if (o.material.map) o.material.map.dispose();
+      o.material.dispose();
+    }
     if (o.element && o.element.parentNode) o.element.parentNode.removeChild(o.element);
   });
   group.clear();

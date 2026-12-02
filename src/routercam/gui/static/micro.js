@@ -214,6 +214,7 @@ export class MicroView {
   setMap(data, max, color) {
     this.map = data ? { data, max, color } : null;
     if (!this.plane) return;
+    this.plane.material.map.dispose();                          // the texture it replaces
     if (!data || !this.opt.map) {
       this.plane.material.map = this.siteTexture();
     } else {

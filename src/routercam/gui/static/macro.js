@@ -1,7 +1,7 @@
 // The lens and the sensor in mm.  Lens coordinates (x, y, z), z along the axis toward the sensor at z = 0, are drawn as
 // three (z, x, y), with y up.
 import * as THREE from 'three';
-import { tag, dispose } from './viewport.js';
+import { tag, dispose, shown } from './viewport.js';
 
 const P = (x, y, z) => new THREE.Vector3(z, x, y);
 const FACE = new THREE.Quaternion().setFromRotationMatrix(                    // a plane of the xy of the lens, normal z
@@ -136,6 +136,8 @@ export class MacroView {
   setVisible(name, on) {
     if (name === 'rays') this.rays.visible = on;
     else if (this.parts[name]) this.parts[name].visible = on;
+    // the labels, which their renderer would draw also in a hidden part, are shown with their part
+    this.root.traverse((o) => { if (o.isCSS2DObject) o.visible = shown(o.parent); });
     this.vp.dirty = true;
   }
 

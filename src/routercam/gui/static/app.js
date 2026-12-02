@@ -24,6 +24,7 @@ const xyText = (x, y, d = 2) => [x, y].map((v) => (+v.toFixed(d) || 0).toFixed(d
 const S = {
   state: null, geo: null, sel: { x: 0, y: 0 }, j: 4, wave: -1, layer: -1, device: 'router', field: null, stack: null,
   sols: {}, patterns: null, rows: [], runDir: null, running: false, version: -1, solving: false, hidden: {}, misses: 0,
+  ribbon: {},                                         // the values last written into fields of the ribbon
 };
 
 async function api(name, params, post = false) {
@@ -104,6 +105,19 @@ function drawRings() {
   macro.setActive(last && last.fields ? last.fields.map(sensorXY) : []);
 }
 
+// Orders, pupil grid and solver device of the ribbon from the project: a field keeps what was typed into it until the
+// project's value changes, and the device stays while it is offered.
+function ribbon() {
+  const put = (id, v) => {
+    if (S.ribbon[id] !== v || $(id).value === '') $(id).value = S.ribbon[id] = v;
+  };
+  put('orders', Math.min(S.state.config.orders, 6));
+  put('ds', S.state.ds);
+  const device = $('compute').value;
+  $('compute').innerHTML = S.state.devices.map((d) => `<option>${d}</option>`).join('');
+  if (S.state.devices.includes(device)) $('compute').value = device;
+}
+
 async function reload(fit = true) {
   S.state = await api('state');
   S.geo = await api('lens');
@@ -121,10 +135,7 @@ async function reload(fit = true) {
   $('device').querySelector('[value=router]').disabled = own;
   if (own && S.device === 'router') S.device = 'router_cf';
   $('device').value = S.device;
-  const c = S.state.config;
-  $('orders').value = Math.min(c.orders, 6);
-  $('ds').value = S.state.ds;
-  $('compute').innerHTML = S.state.devices.map((d) => `<option>${d}</option>`).join('');
+  ribbon();
   showLens(fit);
   $('focus').value = S.state.focus ? 1000 / S.state.focus : 0;
   showFocus();
@@ -802,6 +813,7 @@ $('focus').onchange = async () => {
   try {
     S.state = await api('focus', { distance: d ? 1000 / d : '' }, true);
     S.version = S.state.version;
+    ribbon();                                             // the pupil grid of the views follows the focus
     S.geo = await api('lens');
     S.sols = {};                                          // the solutions were those of the other focus
     showLens(false);

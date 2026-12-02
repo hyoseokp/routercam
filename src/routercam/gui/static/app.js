@@ -629,7 +629,7 @@ function props() {
     html += rowsOf('Design run', [['folder', S.runDir], ['state', state],
       S.progress && S.progress.left ? ['time left', S.progress.left] : null,
       ['step', last ? `${last.step + 1} of ${c.steps}` : 'none yet'], last ? ['J', last.J.toFixed(3) + ' dB'] : null,
-      last ? ['beta', last.beta.toFixed(0)] : null, last && last.s ? ['seconds per step', last.s] : null,
+      last ? ['beta', +last.beta.toPrecision(3)] : null, last && last.s ? ['seconds per step', last.s] : null,
       ['layers', t.every((v) => v === t[0]) ? `${t.length} x ${t[0]} um` : `${t.join(', ')} um`],
       ['orders, pupil grid', `${c.orders}, ${c.ds}`]]);
   } else if (S.state.opened) html += rowsOf('Design', [['design file', S.state.opened]]);

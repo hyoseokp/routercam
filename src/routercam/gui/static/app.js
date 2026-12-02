@@ -635,7 +635,8 @@ function props() {
   if (s) {
     const p4 = [0, 1, 2, 3].map((b) => s.H0[b][S.j] / s.illumination);
     html += rowsOf(`Solution at ${wl()} nm${stepOf(s)}`, [['photodiode model', PHOTODIODE[s.photodiode]],
-      ['orders', `${2 * s.orders + 1} x ${2 * s.orders + 1}`], ['plane waves', `${s.n} (grid ${s.ds})`], ...S.state.sites.map((n, b) => [`share on ${n}`, p4[b].toFixed(3)]),
+      ['orders', `${2 * s.orders + 1} x ${2 * s.orders + 1}`], ['plane waves', `${s.n} (grid ${s.ds})`],
+      ...S.state.sites.map((n, b) => [`share on ${n}`, p4[b].toFixed(3)]),
       ['counted in total', p4.reduce((a, b) => a + b, 0).toFixed(3)], ['electrons per counted photon', s.qe[S.j].toFixed(3)],
       s.step !== null ? ['design step', s.step + 1] : null]);
   }

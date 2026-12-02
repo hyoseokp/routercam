@@ -662,7 +662,11 @@ function dialog(id, fill, done) {
   d.returnValue = '';
   d.onclose = async () => {
     if (d.returnValue !== 'ok') return;
-    try { await done(f.elements); } catch (e) { fail(e); }
+    try { await done(f.elements); } catch (e) {
+      fail(e);
+      d.returnValue = '';
+      d.showModal();                                  // again, with what was typed, to be corrected
+    }
   };
   d.showModal();
 }

@@ -27,9 +27,10 @@ def project(tmp_path):
     p = Project()
     g = p.lens_geometry()                                     # the views start as a phone camera
     assert len(g["elements"]) == 6 and p.half == 3.83 and all(q["ok"] for q in g["sizes"]) and p.photodiode == "dti"
-    assert p.pixel.dti_depth_um == 2.0 and len(p.notes) == 3
+    assert p.pixel.dti_depth_um == 2.0 and len(p.state()["notes"]) == 3
     p.set_optics(None, 3.0)                                   # the tests: the ideal pupil and the plane of the paper
     p.set_pixel({}, photodiode="plane")
+    assert p.state()["notes"] == ["filter curves: synthetic (no filter file)"]      # no note on optics or pixel now
     p.open(tmp_path / "design.npz", (0.25, 0.25))
     assert p.lens is None and p.photodiode == "plane" and p.half == 3.0
     p.cfg = dataclasses.replace(p.cfg, orders=2, ds=0.2)
@@ -71,6 +72,7 @@ def test_lens_views(project, tmp_path):
     p.set_optics("triplet")
     g = p.lens_geometry()
     assert len(g["elements"]) == 3 and g["efl"] == pytest.approx(5.0, abs=2e-3) and p.half == 1.8
+    assert p.state()["notes"][-1] == "optics of the views: triplet 5 mm f/4; the settings have the ideal pupil"
     assert all(abs(el["outline"][0][0]) < 1e-12 and el["z"][0] < el["z"][1] < 0 for el in g["elements"])
     r = p.rays(1.2, 0.9, 540.0)
     ends = np.array([path[-1] for path in r["paths"]])

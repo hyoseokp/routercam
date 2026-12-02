@@ -148,7 +148,6 @@ class Project:
             if self.pixel.dti_depth_um <= 0:
                 self.pixel = dataclasses.replace(self.pixel, dti_depth_um=VIEW_TRENCH_UM)
                 self.cfa_pixel = dataclasses.replace(self.cfa_pixel, dti_depth_um=VIEW_TRENCH_UM)
-            self.notes.append("pixel of the views: silicon photodiodes with trenches; the settings have the photodiode plane")
         self.lens, self.lens_start, mtime = lens, None, {}
         if lens is None and cfg.lens:
             saved, start = self.run_dir / "lens.json" if self.run_dir else None, Path(cfg.lens)
@@ -163,7 +162,6 @@ class Project:
         elif lens is None and not self.ideal:
             make, self.half = EXAMPLE_LENSES["phone"]
             self.lens = make()
-            self.notes.append("optics of the views: the six-element phone lens; the settings have the ideal pupil")
         if cfg.half_diagonal_mm > 0:
             self.half = cfg.half_diagonal_mm
         self.focus = cfg.focus_distance_mm or math.inf      # the views start at the focus of the design
@@ -316,8 +314,15 @@ class Project:
         with self.lock:
             px = {k: v for k, v in dataclasses.asdict(self.pixel).items() if k != "filters"}
             cpx = {k: v for k, v in dataclasses.asdict(self.cfa_pixel).items() if k != "filters"}
+            notes = list(self.notes)                        # and the notes on where the views differ from the settings
+            if self.lens is not None and not c.lens:
+                notes.append(f"optics of the views: {self.lens.name or 'lens'}; the settings have the ideal pupil")
+            if c.photodiode == "plane" and self.photodiode != "plane":
+                kind = {"column": "with ideal isolation", "volume": "without isolation", "dti": "with trenches"}
+                notes.append(f"pixel of the views: silicon photodiodes {kind[self.photodiode]}; the settings have the "
+                             "photodiode plane")
             return dict(config={k: v for k, v in dataclasses.asdict(c).items()}, wavelengths=list(WAVELENGTHS_NM),
-                        sites=list(SITES), layers=len(c.layers_um), half=self.half, ds=self.ds, notes=self.notes,
+                        sites=list(SITES), layers=len(c.layers_um), half=self.half, ds=self.ds, notes=notes,
                         photodiode=self.photodiode, pixel={**px, "filters": self.pixel.filters is not None},
                         cfa_pixel={**cpx, "filters": self.cfa_pixel.filters is not None},
                         filters=np.asarray(self.filters).tolist(),

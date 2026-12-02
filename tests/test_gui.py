@@ -265,7 +265,7 @@ def test_run_watched_from_its_folder(tmp_path):
 def test_run_started_from_the_page(tmp_path, idle_runs):
     """A design run started from the project writes its lines into run.log as it prints them.  Its state belongs to its
     folder: with another folder open, neither its running nor its end is told, and Start says where it runs.  A run
-    stopped from the page says so, one that ends by itself does not."""
+    stopped from the page says so, one that ends by itself does not, and lets its log go."""
     p = Project()
     p.set_optics(None, 3.0)
     cfg = dict(layers_um=[0.25, 0.25], grid=32)
@@ -289,7 +289,7 @@ def test_run_started_from_the_page(tmp_path, idle_runs):
     idle_runs[-1].kill()
     idle_runs[-1].wait()
     st = p.run_state()
-    assert st["exit"] not in (None, 0) and not st["stopped"]
+    assert st["exit"] not in (None, 0) and not st["stopped"] and p.log is None
 
 
 def test_no_folder_given(tmp_path, monkeypatch, idle_runs):

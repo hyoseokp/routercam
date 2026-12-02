@@ -685,6 +685,9 @@ class Project:
             self.refresh()
             mine = self.proc is not None and self.run_dir is not None and self.run_dir.resolve() == self.proc_dir.resolve()
             running = mine and self.proc.poll() is None     # the process started here, of the folder that is open
+            if self.log is not None and self.proc.poll() is not None:     # it has ended: its folder is let go
+                self.log.close()
+                self.log = None
             tail = ""
             if self.run_dir is not None and (self.run_dir / "run.log").exists():
                 with open(self.run_dir / "run.log", "rb") as fh:

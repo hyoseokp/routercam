@@ -35,12 +35,22 @@ function ticks(lo, hi, n = 5, least = 0) {
 // A tick with the decimals that its step needs, so that no two ticks read the same.
 const fmt = (v, step) => String(+v.toFixed(Math.max(0, -Math.floor(Math.log10(step)))));
 
-// Frame with ticks on all four sides; returns the maps from data to pixels.
+// Frame with ticks on all four sides, and the rows of the legend (o.legend: series with labels) at its top, above the
+// range of the data; returns the maps from data to pixels and the places [series, x, y] of the legend entries.
 function frame(g, w, h, o) {
   const L = 46, R = 10, T = o.title ? 20 : 8, B = 30;
   const x0 = L, x1 = w - R, y0 = h - B, y1 = T;
+  const keys = [];
+  let lx = x0 + 8, ly = y1 + 10;
+  for (const s of o.legend || []) {
+    const tw = g.measureText(s.label).width + 26;
+    if (lx + tw > x1 && lx > x0 + 8) { lx = x0 + 8; ly += 13; }
+    keys.push([s, lx, ly]);
+    lx += tw + 4;
+  }
+  const top = keys.length ? ly + 10 : y1;                  // of the range of the data, below the legend
   const X = (v) => x0 + (v - o.xmin) / (o.xmax - o.xmin || 1) * (x1 - x0);
-  const Y = (v) => y0 + (v - o.ymin) / (o.ymax - o.ymin || 1) * (y1 - y0);
+  const Y = (v) => y0 + (v - o.ymin) / (o.ymax - o.ymin || 1) * (top - y0);
   g.fillStyle = '#fff';
   g.fillRect(x0, y1, x1 - x0, y0 - y1);
   g.strokeStyle = '#1f2933';
@@ -76,11 +86,11 @@ function frame(g, w, h, o) {
     g.fillText(o.ylabel, 0, 0);
     g.restore();
   }
-  return { X, Y, x0, x1, y0, y1 };
+  return { X, Y, x0, x1, y0, y1, keys };
 }
 
-// series: [{x, y, color, label, dash, marker}]; options: xlabel, ylabel, title, ymin, ymax, xmin, xmax, xstep (the least
-// step of the x ticks), zero.
+// series: [{x, y, color, label, dash, marker, width}] (width 0: the dots alone); options: xlabel, ylabel, title, ymin,
+// ymax, xmin, xmax, xstep (the least step of the x ticks), zero.
 export function lines(canvas, series, o = {}) {
   if (canvas.clientWidth < 90 || canvas.clientHeight < 60) return;         // a hidden tab
   const { g, w, h } = setup(canvas);
@@ -94,7 +104,7 @@ export function lines(canvas, series, o = {}) {
   const ymin = Math.min(...ys), ymax = Math.max(...ys), named = series.filter((s) => s.label);
   const pad = 0.06 * (ymax - ymin || Math.abs(ymax) || 1);
   const opt = { ...o, xmin: o.xmin ?? Math.min(...xs), xmax: o.xmax ?? Math.max(...xs), ymin: o.ymin ?? ymin - pad,
-    ymax: o.ymax ?? ymax + (named.length ? 4 : 1) * pad };             // room for the legend above the curves
+    ymax: o.ymax ?? ymax + pad, legend: named };
   if (opt.xmin === opt.xmax) { opt.xmin -= 0.5; opt.xmax += 0.5; }
   const f = frame(g, w, h, opt);
   g.save();
@@ -119,7 +129,7 @@ export function lines(canvas, series, o = {}) {
       if (pen) g.lineTo(f.X(x), f.Y(y)); else g.moveTo(f.X(x), f.Y(y));
       pen = true;
     });
-    g.stroke();
+    if (s.width !== 0) g.stroke();
     g.setLineDash([]);
     const ok = (i) => s.y[i] !== null && isFinite(s.y[i]);          // a point between gaps makes no line: it gets a dot
     s.x.forEach((x, i) => {
@@ -129,18 +139,18 @@ export function lines(canvas, series, o = {}) {
   g.restore();
   g.textBaseline = 'middle';
   g.textAlign = 'left';
-  let lx = f.x0 + 8, ly = f.y1 + 10;
-  for (const s of named) {
-    const tw = g.measureText(s.label).width + 26;
-    if (lx + tw > f.x1) { lx = f.x0 + 8; ly += 13; }
-    g.strokeStyle = s.color;
-    g.lineWidth = 2;
-    g.setLineDash(s.dash || []);
-    g.beginPath(); g.moveTo(lx, ly); g.lineTo(lx + 14, ly); g.stroke();
-    g.setLineDash([]);
+  for (const [s, lx, ly] of f.keys) {
+    g.strokeStyle = g.fillStyle = s.color;
+    if (s.width === 0) {                                    // dots alone
+      g.beginPath(); g.arc(lx + 7, ly, 2.4, 0, 7); g.fill();
+    } else {
+      g.lineWidth = 2;
+      g.setLineDash(s.dash || []);
+      g.beginPath(); g.moveTo(lx, ly); g.lineTo(lx + 14, ly); g.stroke();
+      g.setLineDash([]);
+    }
     g.fillStyle = '#1f2933';
     g.fillText(s.label, lx + 18, ly);
-    lx += tw + 4;
   }
 }
 

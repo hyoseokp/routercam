@@ -462,7 +462,7 @@ function drawRun() {
   const scored = rows.filter((r) => r.score !== undefined);
   PL.lines($('runJ'), [{ x, y: rows.map((r) => r.J), color: '#1f6fb2', label: 'J of the step (two field points)' },
     { x: scored.map((r) => r.step), y: scored.map((r) => r.score), color: '#c8463e', label: 'J of the thresholded design',
-      marker: true, width: 0.01 }], { xlabel: 'step', xstep: 1, ylabel: 'objective J (dB)', empty, zero: 0 });
+      marker: true, width: 0 }], { xlabel: 'step', xstep: 1, ylabel: 'objective J (dB)', empty, zero: 0 });
   const ex = S.state.config.exposures;
   PL.lines($('runGain'), ex.map((phi, k) => ({ x, y: rows.map((r) => (r.gain_db ? r.gain_db[k] : null)),
     color: PL.css(ramp(k / Math.max(1, ex.length - 1), [[0.12, 0.2, 0.5], [0.2, 0.62, 0.55], [0.93, 0.7, 0.15]])),

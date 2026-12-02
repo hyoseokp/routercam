@@ -74,6 +74,7 @@ def test_views_of_a_sensor_point(project):
     s = p.stack(x, y)
     assert [l["kind"] for l in s["layers"]] == ["router", "router", "spacer"]
     assert [l["top"] for l in s["layers"]] == pytest.approx([1.75, 1.5, 1.25]) and s["focus"] == pytest.approx(2.25)
+    assert s["focus_above"] == pytest.approx(0.5) and p.stack(x, y, "cfa")["focus_above"] is None    # as the settings
     ref = stacks.build(p.pixel, 32, 2.0, (p.mask, (0.25, 0.25), p.a), t, False)
     got = np.frombuffer(base64.b64decode(s["layers"][0]["map"]), np.uint8).reshape(32, 32)
     assert np.array_equal(got, ref.layers[0][0].numpy().astype(np.uint8))

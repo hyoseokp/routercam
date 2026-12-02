@@ -511,7 +511,7 @@ class Project:
     def stack(self, x, y, device="router"):
         """The pixel at the sensor point, top first: every layer with its kind, top height, thickness and either one
         material label or a base64 map of labels [grid, grid] (uint8, index i along x); the materials with name, n and k
-        at 540 nm; the silicon depth and the height of the lens focus."""
+        at 540 nm; the silicon depth and the height of the lens focus, and that above the router (None without one)."""
         with self.lock:
             c = self.cfg
             ps = self.sample(x, y)
@@ -544,7 +544,8 @@ class Project:
                 mats.append(dict(name=name, n=n.real, k=abs(n.imag)))
             return dict(device=device, layers=layers, materials=mats, grid=c.grid, period=c.period_um, height=st.height,
                         silicon=silicon, si_depth=px.si_depth_um if silicon else 0.0,
-                        focus=(st.top + self.focus_above) if router is not None else 0.0, cra=float(ps.cra),
+                        focus=(st.top + self.focus_above) if router is not None else 0.0,
+                        focus_above=self.focus_above if router is not None else None, cra=float(ps.cra),
                         az=float(ps.az), photodiode=self.photodiode, version=self.version)
 
     def patterns(self):

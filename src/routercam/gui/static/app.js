@@ -408,7 +408,7 @@ function drawRun() {
   if (!moved.length && focused.length) {
     const gapped = rows.filter((r) => r.gap_um !== undefined);     // steps of a run that moves the gap under the router
     PL.lines($('runLens'), [{ x: focused.map((r) => r.step), y: focused.map((r) => r.focus_um), color: '#1f6fb2',
-      label: 'lens focus above the stack' }, { x: gapped.map((r) => r.step), y: gapped.map((r) => r.gap_um), color: '#c8463e',
+      label: 'lens focus above the router' }, { x: gapped.map((r) => r.step), y: gapped.map((r) => r.gap_um), color: '#c8463e',
       label: 'gap under the router' }], { xlabel: 'step', ylabel: 'um', empty });
   }
   if (!moved.length) return;
@@ -543,9 +543,11 @@ function props() {
   }
   if (S.geo.surfaces) html += surfaceTable();
   if (st) {
+    const side = (v) => `${Math.abs(v).toFixed(2)} um ${v < 0 ? 'below' : 'above'}`;
     html += rowsOf('Pixel', [['shown', DEVICE[S.device].toLowerCase()],
       ['photodiode model', st.photodiode], ['unit cell', `${st.period} um (2 x 2 pixels)`],
-      ['height above the photodiodes', `${st.height.toFixed(3)} um`], ['lens focus', `${st.focus.toFixed(2)} um above them`],
+      ['height above the photodiodes', `${st.height.toFixed(3)} um`], ['lens focus', st.focus_above === null
+        ? 'on the photodiode plane' : `${side(st.focus_above)} the router (${side(st.focus)} the photodiodes)`],
       ['pattern grid', `${st.grid} x ${st.grid}`], ['materials', st.materials.map((m) => `${m.name} ${m.n.toFixed(2)}`
         + (m.k > 1e-4 ? ` + ${m.k.toFixed(3)}i` : '')).join('<br>')]]);
     if (S.layer >= 0 && st.layers[S.layer]) {

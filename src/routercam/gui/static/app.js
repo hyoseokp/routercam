@@ -147,17 +147,22 @@ async function setWavelength(j) {
   draw();
 }
 
-// The light on the photodiode plane of the 3D view and the rays: uniform light, or the selected plane wave.
+// The light on the photodiode plane of the 3D view and the rays: uniform light, or the selected plane wave (uniform
+// light again, with the error in the status line, when the map of the plane wave cannot be had).
 async function showLight() {
   const s = solution();
+  if (s && S.wave >= 0) {
+    try {
+      const r = await api('map', { id: s.id, j: S.j, n: S.wave });
+      S.waveMap = { data: floats(r.data), max: r.max };
+    } catch (e) {
+      S.wave = -1;
+      fail(e);
+    }
+  }
   micro.setField(pupilField(), color3(), S.wave);
   if (!s) { micro.setMap(null); return; }
-  let m = s.maps[S.j];
-  if (S.wave >= 0) {
-    const r = await api('map', { id: s.id, j: S.j, n: S.wave });
-    m = { data: floats(r.data), max: r.max };
-    S.waveMap = m;
-  }
+  const m = S.wave >= 0 ? S.waveMap : s.maps[S.j];
   micro.setMap(m.data, m.max, rgb());
 }
 

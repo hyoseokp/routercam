@@ -628,7 +628,8 @@ async function poll() {
       if (moves) await select(S.sel.x, S.sel.y); else await refreshStack();
       tree();
       props();                                          // the pixel of this step
-      if ($('autoSolve').checked && !S.solving && S.running) solve();
+      const s = solution();                             // after each step: a solution of the step at the selected point
+      if ($('autoSolve').checked && !S.solving && S.patterns.step !== null && (!s || s.step !== S.patterns.step)) solve();
     }
   } catch (e) { fail(e); }
 }

@@ -25,6 +25,7 @@ const S = {
   state: null, geo: null, sel: { x: 0, y: 0 }, j: 4, wave: -1, layer: -1, device: 'router', field: null, stack: null,
   sols: {}, patterns: null, rows: [], runDir: null, running: false, version: -1, solving: false, hidden: {}, misses: 0,
   ribbon: {},                                         // the values last written into fields of the ribbon
+  selects: 0, focusing: false,                        // calls of select(), and a focus request under way
 };
 
 async function api(name, params, post = false) {
@@ -157,18 +158,20 @@ async function reload(fit = true) {
   return ok;
 }
 
-// Select the sensor point (x, y) mm; false when it failed, with the error in the status line.  The status line tells the
-// selection, unless a solve is running.
+// Select the sensor point (x, y) mm; false when it failed, with the error in the status line, or when a later call has
+// taken its place.  The status line tells the selection, unless a solve is running.
 async function select(x, y, fit = false) {
+  const call = ++S.selects;
   if (!S.solving) status(`selecting ${xyText(x, y)} mm`);
   try {
-    const q = { x, y };
+    const q = { x, y }, j = S.j;
     const [field, rays, stack] = await Promise.all([api('field', q), api('rays', { ...q, wl: wl() }),
       api('stack', { ...q, device: S.device })]);
+    if (call !== S.selects) return false;
     Object.assign(S, { sel: { x, y }, field, stack, wave: -1 });
     const label = `${xyText(x, y)} mm, chief ray ${field.cra.toFixed(1)} deg`;
     macro.setSelection(x, y, label);
-    macro.setRays(rays, color3());
+    if (S.j === j) macro.setRays(rays, color3()); else drawRays().catch(fail);    // another wavelength meanwhile
     const box = micro.setStack(stack);
     if (fit) microVp.fit(box, microVp.views.iso);
     $('microTitle').textContent = `${DEVICE[S.device]} at ${xyText(x, y)} mm`;
@@ -177,13 +180,22 @@ async function select(x, y, fit = false) {
     if (!S.solving) status(`selected ${label}`);
     return true;
   } catch (e) {
-    fail(e);
+    if (call === S.selects) fail(e);
     return false;
   }
 }
 
+// The rays to the selected point at the selected wavelength, unless another point or wavelength is selected meanwhile.
+async function drawRays() {
+  const sel = S.sel, j = S.j, rays = await api('rays', { ...sel, wl: wl() });
+  if (S.sel === sel && S.j === j) macro.setRays(rays, color3());
+}
+
+// The stack at the selected point, unless another point or pixel type is selected meanwhile.
 async function refreshStack() {
-  S.stack = await api('stack', { ...S.sel, device: S.device });
+  const sel = S.sel, device = S.device, stack = await api('stack', { ...sel, device });
+  if (S.sel !== sel || S.device !== device) return;
+  S.stack = stack;
   micro.setStack(S.stack);
   micro.setField(pupilField(), color3(), S.wave);
 }
@@ -199,7 +211,7 @@ async function setWavelength(j) {
   S.j = j;
   [...$('wavelengths').children].forEach((b, k) => b.classList.toggle('on', k === j));
   try {
-    macro.setRays(await api('rays', { ...S.sel, wl: wl() }), color3());
+    await drawRays();
   } catch (e) { fail(e); }
   await showLight();
   draw();
@@ -809,19 +821,25 @@ $('btnStop').onclick = async () => {
 $('btnSolve').onclick = solve;
 $('focus').oninput = () => showFocus(+$('focus').value ? 1000 / +$('focus').value : null);
 $('focus').onchange = async () => {
-  const d = +$('focus').value;
-  try {
-    S.state = await api('focus', { distance: d ? 1000 / d : '' }, true);
-    S.version = S.state.version;
-    ribbon();                                             // the pupil grid of the views follows the focus
-    S.geo = await api('lens');
-    S.sols = {};                                          // the solutions were those of the other focus
-    showLens(false);
-    if (await select(S.sel.x, S.sel.y)) status(`focused at ${distanceText(S.state.focus)}`);
-  } catch (e) {
-    fail(e);
-    $('focus').value = S.state.focus ? 1000 / S.state.focus : 0;
+  if (S.focusing) return;                                 // the request under way sends the slider again when it is back
+  S.focusing = true;
+  for (let d = null; d !== +$('focus').value;) {
+    d = +$('focus').value;
+    try {
+      S.state = await api('focus', { distance: d ? 1000 / d : '' }, true);
+      S.version = S.state.version;
+      ribbon();                                           // the pupil grid of the views follows the focus
+      S.geo = await api('lens');
+      S.sols = {};                                        // the solutions were those of the other focus
+      showLens(false);
+      if (await select(S.sel.x, S.sel.y)) status(`focused at ${distanceText(S.state.focus)}`);
+    } catch (e) {
+      fail(e);
+      $('focus').value = S.state.focus ? 1000 / S.state.focus : 0;
+      break;
+    }
   }
+  S.focusing = false;
   showFocus();
 };
 $('device').onchange = async () => {

@@ -295,7 +295,7 @@ export class MicroView {
       this.beam.add(sel, head);
     }
     const t = tag(`chief ray ${field.cra.toFixed(1)} deg`);
-    t.position.copy(chief[0]);
+    t.position.copy(chief[0]).lerp(chief[1], 0.5);          // halfway along it in air, clear of the edges of the view
     this.beam.add(t);
     this.showRays();
     this.vp.dirty = true;

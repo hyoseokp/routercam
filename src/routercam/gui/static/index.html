@@ -89,7 +89,7 @@
 
 <dialog id="dlgOpen"><form method="dialog"><h3>Open</h3>
   <label>Run folder of routercam design, or a design file (npz with mask and a)
-    <input name="path" type="text" size="64" placeholder="D:/runs/design1"></label>
+    <input name="path" type="text" size="64" placeholder="runs/design1" required></label>
   <label>Layer thicknesses of a design file (um)<input name="layers" type="text" placeholder="0.25x16"></label>
   <menu><button value="cancel" formnovalidate>Cancel</button>
     <button value="ok" class="primary">Open</button></menu></form></dialog>
@@ -124,7 +124,7 @@
     <button value="ok" class="primary">Apply</button></menu></form></dialog>
 
 <dialog id="dlgRun"><form method="dialog"><h3>Design run</h3>
-  <label>Output folder<input name="out" type="text" size="64" placeholder="D:/runs/design1"></label>
+  <label>Output folder<input name="out" type="text" size="64" placeholder="runs/design1" required></label>
   <div class="row"><label>Layers<input name="nlayers" type="number" min="1" max="40"></label>
     <label>Thickness (um)<input name="thick" type="number" step="any" min="0.02"></label>
     <label>Grid<input name="grid" type="number" min="16" max="256" step="16"></label>

@@ -4,6 +4,8 @@ import base64
 import dataclasses
 import json
 import os
+import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -38,6 +40,22 @@ def project(tmp_path):
     p.cfg = dataclasses.replace(p.cfg, orders=2, ds=0.2)
     p.ds = 0.2
     return p
+
+
+@pytest.fixture()
+def idle_runs(monkeypatch):
+    """Design runs that the project starts are processes that only wait, until the test ends; yields them."""
+    popen, procs = subprocess.Popen, []
+
+    def start(args, **kw):
+        procs.append(popen([sys.executable, "-c", "import time; time.sleep(60)"], **kw))
+        procs[-1].env = kw["env"]
+        return procs[-1]
+    monkeypatch.setattr(model.subprocess, "Popen", start)
+    yield procs
+    for proc in procs:
+        proc.kill()
+        proc.wait()
 
 
 def test_views_of_a_sensor_point(project):
@@ -242,6 +260,18 @@ def test_run_watched_from_its_folder(tmp_path):
         time.sleep(0.2)
     assert st["exit"] == 0 and len(st["rows"]) == 1 and np.isfinite(st["rows"][0]["J"]), st["log"]
     assert [l["kind"] for l in q.stack(0.0, 0.0)["layers"]] == ["router", "router", "spacer", "filters", "spacer", "arc"]
+
+
+def test_no_folder_given(tmp_path, monkeypatch, idle_runs):
+    """An empty output folder or path is refused, not taken for the working directory of the server."""
+    monkeypatch.chdir(tmp_path)
+    p = Project()
+    p.set_optics(None, 3.0)
+    with pytest.raises(ValueError, match="give an output folder"):
+        p.start_run("", dict(layers_um=[0.25, 0.25], grid=32), synthetic=True)
+    with pytest.raises(ValueError, match="give a run folder or a design file"):
+        p.open("")
+    assert not idle_runs and list(tmp_path.iterdir()) == []
 
 
 def test_run_folder_that_does_not_load(tmp_path):

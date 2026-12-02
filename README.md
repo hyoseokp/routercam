@@ -122,8 +122,9 @@ routercam gui --lens triplet
 ```
 
 **Start** in the ribbon opens the dialog of a design run. "Small demo" fills it in with a four-layer design on synthetic
-scenes that takes a few seconds per step on one CPU thread. Started from the dialog, the run is followed by the page:
-the objective, the layer patterns and the 3D stack as they change.
+scenes that takes a few seconds per step on one CPU thread, and the run needs an output folder, for example `runs/demo`.
+Started from the dialog, the run is followed by the page: the objective, the layer patterns and the 3D stack as they
+change.
 
 ## What it computes
 

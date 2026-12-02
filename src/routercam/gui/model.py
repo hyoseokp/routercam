@@ -214,6 +214,8 @@ class Project:
     def open(self, path, layers_um=None):
         """Open a run folder of routercam design (config.json, history.json, theta.npz) or a design file (npz with mask
         [L, N, N] and a [L], or theta, a and beta); layers_um: the layer thicknesses of a design file."""
+        if not str(path).strip():
+            raise ValueError("give a run folder or a design file")
         path = Path(path)
         with self.lock:
             if not path.exists():
@@ -706,6 +708,8 @@ class Project:
         with self.lock:
             if self.proc is not None and self.proc.poll() is None:
                 raise ValueError("a design run is already running")
+            if not str(out_dir).strip():
+                raise ValueError("give an output folder")
             moves = config.get("lens_lr", 0) > 0
             if moves and (self.lens is None or not config.get("lens_variables")):
                 raise ValueError("lens_lr > 0 needs a lens (Optics) and at least one lens variable")

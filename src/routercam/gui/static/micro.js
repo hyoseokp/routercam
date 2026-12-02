@@ -76,7 +76,7 @@ export class MicroView {
     this.groups = [];
     this.selected = -1;
     this.wave = -1;
-    const tip = vp.el.querySelector('.tip');
+    const tip = this.tip = vp.el.querySelector('.tip');
     vp.renderer.domElement.addEventListener('pointermove', (e) => {
       const hit = vp.pick(e, this.groups);
       let o = hit && hit.object;
@@ -84,6 +84,7 @@ export class MicroView {
       tip.style.display = o ? 'block' : 'none';
       if (o) tip.textContent = this.describe(o.userData.layer);
     });
+    vp.renderer.domElement.addEventListener('pointerleave', () => { tip.style.display = 'none'; });
     vp.onClick((e) => {
       const hit = vp.pick(e, this.groups);
       let o = hit && hit.object;
@@ -115,6 +116,7 @@ export class MicroView {
   // stack: the answer of /api/stack.
   setStack(stack) {
     dispose(this.cell);
+    this.tip.style.display = 'none';                       // it named a layer of the stack before
     this.stack = stack;
     this.groups = [];
     this.maps = stack.layers.map((l) => (l.map ? bytes(l.map) : null));

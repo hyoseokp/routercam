@@ -74,7 +74,7 @@ aside#right { border-right: 0; border-left: 1px solid var(--line); width: 262px;
 .scalebar { position: absolute; right: 12px; bottom: 10px; text-align: center; color: #26323d; pointer-events: none;
   z-index: 2; }
 .scalebar div { height: 5px; border: 1px solid #26323d; border-top: 0; margin-bottom: 1px; }
-.tip { position: absolute; left: 8px; bottom: 10px; background: rgba(255, 255, 255, .85); border: 1px solid var(--line);
+.tip { position: absolute; left: 8px; bottom: 96px; background: rgba(255, 255, 255, .85); border: 1px solid var(--line);
   padding: 2px 7px; pointer-events: none; z-index: 2; display: none; }
 .tag { font: 11px "Segoe UI", sans-serif; color: #111; background: rgba(255, 255, 255, .82); border: 1px solid #7b8793;
   padding: 0 4px; border-radius: 2px; white-space: nowrap; }

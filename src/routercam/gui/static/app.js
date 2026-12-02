@@ -764,10 +764,12 @@ $('btnPixel').onclick = () => dialog('dlgPixel', (e) => {
 }, async (e) => {
   const both = { dti_depth_um: +e.dti_depth_um.value, dti_width_um: +e.dti_width_um.value, si_depth_um: +e.si_depth_um.value };
   const arc = (p) => (e.arc.checked ? p.arc || [2.1, 0.065] : null);   // the layer of the pixel, or that of stacks.ARC
+  // the filters of the color-filter pixel, and of a router pixel that has filters of its own
+  const filters = { cf_um: +e.cfa_cf_um.value, grid_width_um: +e.cfa_grid_width_um.value };
   await api('pixel', { fields: { ...both, arc: arc(S.state.pixel), spacer_um: +e.spacer_um.value,
-    microlens: e.microlens.checked }, photodiode: e.photodiode.value }, true);
+    microlens: e.microlens.checked, ...(S.state.pixel.filters ? filters : {}) }, photodiode: e.photodiode.value }, true);
   await api('pixel', { cfa: true, fields: { ...both, arc: arc(S.state.cfa_pixel), ml_height_um: +e.cfa_ml_height_um.value,
-    cf_um: +e.cfa_cf_um.value, grid_width_um: +e.cfa_grid_width_um.value } }, true);
+    ...filters } }, true);
   if (await reload(false)) status('pixel changed');
 });
 

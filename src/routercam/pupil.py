@@ -76,12 +76,14 @@ class PupilSample:
     ds; cra, az (deg) of the chief ray; weights [n] (intensity, relative illumination included); phase (None, or radians
     [wavelength, n] that the lens adds to each plane wave: aberrations, a torch tensor that may carry a gradient);
     shift_cra (deg): the chief-ray angle that the layers of the pixel are laid out for, cra unless the lens is now
-    focused at another distance than the one of the layout."""
+    focused at another distance than the one of the layout; illumination: the relative illumination of the field point
+    (None: the sum of the weights)."""
 
-    def __init__(self, sx, sy, iv, jv, ds, cra, az, weights, phase=None, shift_cra=None):
+    def __init__(self, sx, sy, iv, jv, ds, cra, az, weights, phase=None, shift_cra=None, illumination=None):
         self.sx, self.sy, self.iv, self.jv, self.ds, self.cra, self.az = sx, sy, iv, jv, ds, cra, az
         self.weights, self.phase = weights, phase
         self.shift_cra = cra if shift_cra is None else shift_cra
+        self.illumination = float(np.sum(weights)) if illumination is None else illumination
 
 
 class IdealOptics:
@@ -151,4 +153,4 @@ class LensOptics:
         w = weight[keep].detach().cpu().numpy() * ds * ds / self.axis_area
         phase = 2.0 * math.pi * opd[:, keep] / torch.as_tensor(wl, dtype=opd.dtype)[:, None]
         return PupilSample(gx.ravel()[sel] + cx, gy.ravel()[sel] + cy, iv - iv.min(), jv - jv.min(), ds, float(fp.cra_deg), az,
-                           w, phase, shift_cra)
+                           w, phase, shift_cra, float(fp.area) / self.axis_area)

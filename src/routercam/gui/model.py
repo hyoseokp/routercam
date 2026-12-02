@@ -459,7 +459,7 @@ class Project:
                                a=float(self.a[j - 1]))
                 if torch.is_tensor(lab):
                     m = lab.numpy().round().astype(np.uint8)
-                    row.update(map=b64(m, np.uint8), fill=float((m == m.max()).mean()))
+                    row.update(map=b64(m, np.uint8), fill=float((m > 0).mean()))
                 else:
                     row["label"] = int(lab)
                 layers.append(row)

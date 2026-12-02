@@ -33,6 +33,7 @@ import subprocess
 import sys
 import threading
 import time
+import zipfile
 from pathlib import Path
 
 import numpy as np
@@ -621,7 +622,7 @@ class Project:
                             self.pixel = dataclasses.replace(self.pixel, gap_um=float(z["gap"]))
                     self.version += 1
                 self.mtime[name] = mt
-            except (OSError, ValueError, EOFError, KeyError):
+            except (OSError, ValueError, EOFError, KeyError, zipfile.BadZipFile):
                 continue
 
     def run_state(self, since=0):

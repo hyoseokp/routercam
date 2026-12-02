@@ -253,6 +253,20 @@ def test_run_folder_that_does_not_load(tmp_path):
         p.open(tmp_path / "rn")
 
 
+def test_run_folder_with_a_cut_file(tmp_path):
+    """A theta.npz caught while the run writes it, or left cut, does not keep the folder from opening and is read again
+    at the next request."""
+    (tmp_path / "config.json").write_text(json.dumps(dataclasses.asdict(DesignConfig(layers_um=(0.25, 0.25), grid=32))))
+    np.savez(tmp_path / "whole.npz", theta=np.full((2, 32, 32), 0.5, np.float32), a=[1.6, 1.4], step=3, beta=8.0)
+    data = (tmp_path / "whole.npz").read_bytes()
+    (tmp_path / "theta.npz").write_bytes(data[:len(data) // 2])
+    p = Project()
+    p.open(tmp_path)
+    assert p.run_state()["step"] is None
+    (tmp_path / "theta.npz").write_bytes(data)
+    assert p.run_state()["step"] == 3
+
+
 def test_lens_that_a_run_moves(tmp_path):
     """A run folder whose run moves the lens: the project shows the lens of lens.json beside the lens that the run started
     from, and follows lens.json as the run writes it."""

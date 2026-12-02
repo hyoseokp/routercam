@@ -113,7 +113,7 @@ class Project:
         self.focus = math.inf                               # mm in front of the sensor: the focus of the views
         self.ideal, self.plane = False, False               # the user chose the ideal pupil, the photodiode plane
         self.run_dir, self.proc, self.log = None, None, None
-        self.jobs, self.version = {}, 0
+        self.jobs, self.solves, self.version = {}, 0, 0
         self.configure(DesignConfig())
 
     @staticmethod
@@ -520,23 +520,27 @@ class Project:
     def start_solve(self, **kw):
         """solve() in a thread; returns the id of its Job (kept: the last four)."""
         job = Job()
-        jid = f"j{len(self.jobs) + 1}"
 
         def work():
             try:
                 self.solve(job=job, **kw)
             except (RuntimeError, ValueError) as ex:
                 job.error, job.done = str(ex)[:300], True
-        self.jobs[jid] = job
-        for old in list(self.jobs)[:-4]:
-            del self.jobs[old]
+        with self.lock:
+            self.solves += 1
+            jid = f"j{self.solves}"
+            self.jobs[jid] = job
+            for old in list(self.jobs)[:-4]:
+                del self.jobs[old]
         threading.Thread(target=work, daemon=True).start()
         return jid
 
     def intensity(self, jid, j, n=-1):
         """Intensity map [64, 64] (float32, base64; index i along x) of a solved job at wavelength j: of plane wave n, or
         for n = -1 of uniform light over the pupil.  The mean of a map is the share of the light that the sites count."""
-        job = self.jobs[jid]
+        job = self.jobs.get(jid)
+        if job is None:
+            raise ValueError("this solution is no longer kept: solve again")
         m = job.maps[j]
         m = m[n] if n >= 0 else np.tensordot(job.weights, m, 1) / job.weights.sum()
         return dict(size=m.shape[0], data=b64(m, np.float32), max=float(m.max()), mean=float(m.mean()))

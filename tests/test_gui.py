@@ -118,6 +118,20 @@ def test_solution_is_that_of_the_test(project, mode):
     assert one["mean"] == pytest.approx(np.sum(out["shares"][4][3]), rel=1e-5)
 
 
+def test_solve_ids(project):
+    """Every solve has an id of its own; the last four solutions are kept."""
+    p, ids, jobs = project, [], []
+    for _ in range(6):
+        ids.append(p.start_solve(x=0.0, y=0.0))
+        jobs.append(p.jobs[ids[-1]])
+        jobs[-1].cancel = True
+    while not all(job.done for job in jobs):
+        time.sleep(0.05)
+    assert len(set(ids)) == 6 and list(p.jobs) == ids[-4:]
+    with pytest.raises(ValueError, match="no longer kept"):
+        p.intensity(ids[0], 4)
+
+
 def test_run_watched_from_its_folder(tmp_path):
     """A design run started from the interface writes its folder; the project reads the history and the densities while
     it runs and after it, and a second project opens the folder."""

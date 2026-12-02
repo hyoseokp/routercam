@@ -229,7 +229,11 @@ function selectLayer(k) {
 
 async function solve() {
   if (S.solving) {                                   // the button reads Cancel while a solution runs
-    if (S.jobId) await api('cancel', { id: S.jobId }, true);
+    if (S.jobId) {
+      $('btnSolve').disabled = true;                  // until the solve stops, at the end of a batch of its solves
+      status('cancelling the solve');
+      try { await api('cancel', { id: S.jobId }, true); } catch (e) { fail(e); }
+    }
     return;
   }
   const orders = +$('orders').value, ds = +$('ds').value;          // within the limits of the fields; empty is 0
@@ -266,10 +270,13 @@ async function solve() {
       + `${2 * res.orders + 1} orders, ${((performance.now() - t0) / 1000).toFixed(1)} s`);
     await showLight();
     draw();
-  } catch (e) { fail(e); } finally {
+  } catch (e) {
+    if (e.message === 'cancelled') status('solve cancelled'); else fail(e);
+  } finally {
     S.solving = false;
     S.jobId = null;
     $('btnSolve').textContent = 'Solve';
+    $('btnSolve').disabled = false;
     progress(null);
   }
 }

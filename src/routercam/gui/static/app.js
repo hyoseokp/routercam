@@ -10,6 +10,8 @@ const SITE_COLOR = ['#c8463e', '#3f9e58', '#8bbf4a', '#3c62c8'];           // R,
 const LENS_VARIABLES = ['curvature', 'thickness', 'conic', 'aspheres'];     // of routercam.lens.Lens.variables
 const DEVICE = { router: 'Router pixel', router_cf: 'Router on color filters', cfa: 'Color-filter pixel' };
 const DASH = { router: [5, 3], router_cf: [8, 2, 2, 2], cfa: [2, 2] };      // of a device that is not the one shown
+const PHOTODIODE = { plane: 'plane in SiO2', column: 'silicon, ideal isolation', volume: 'silicon, no isolation',
+  dti: 'silicon with trenches' };                                          // the photodiode models, as Pixel names them
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const timeText = (s) => {                      // whole minutes, at least one, then hours and minutes
   const m = Math.max(1, Math.round(s / 60));
@@ -393,7 +395,7 @@ function drawSpectrum() {
     series.push({ x: [], y: [], color: '#6b7682', dash: DASH[d], label: DEVICE[d].toLowerCase() });
   }
   PL.lines($('spectrumCanvas'), series, { xlabel: 'wavelength (nm)', ylabel: 'electrons per photon on the unit cell', ymin: 0,
-    title: s ? `photodiode response at ${xyText(S.sel.x, S.sel.y)} mm (${s.photodiode} model)${stepOf(s)}` : '',
+    title: s ? `photodiode response at ${xyText(S.sel.x, S.sel.y)} mm (${PHOTODIODE[s.photodiode]})${stepOf(s)}` : '',
     empty: 'Solve to see the spectral response of the four photodiodes' });
   PL.lines($('filterCanvas'), ['R', 'G', 'B'].map((name, c) => ({ x, y: S.state.filters[c], label: name, marker: true,
     color: [SITE_COLOR[0], SITE_COLOR[1], SITE_COLOR[3]][c] })), { xlabel: 'wavelength (nm)', ylabel: 'transmission',
@@ -601,7 +603,7 @@ function props() {
   if (st) {
     const side = (v) => `${Math.abs(v).toFixed(2)} um ${v < 0 ? 'below' : 'above'}`;
     html += rowsOf('Pixel', [['shown', DEVICE[S.device].toLowerCase()],
-      ['photodiode model', st.photodiode], ['unit cell', `${st.period} um (2 x 2 pixels)`],
+      ['photodiode model', PHOTODIODE[st.photodiode]], ['unit cell', `${st.period} um (2 x 2 pixels)`],
       ['height above the photodiodes', `${st.height.toFixed(3)} um`], ['lens focus', st.focus_above === null
         ? 'on the photodiode plane' : `${side(st.focus_above)} the router (${side(st.focus)} the photodiodes)`],
       ['pattern grid', `${st.grid} x ${st.grid}`], ['materials', st.materials.map((m) => `${m.name} ${m.n.toFixed(2)}`
@@ -616,7 +618,7 @@ function props() {
   }
   if (s) {
     const p4 = [0, 1, 2, 3].map((b) => s.H0[b][S.j] / s.illumination);
-    html += rowsOf(`Solution at ${wl()} nm${stepOf(s)}`, [['model', s.photodiode], ['orders', `${2 * s.orders + 1} x ${2 * s.orders + 1}`],
+    html += rowsOf(`Solution at ${wl()} nm${stepOf(s)}`, [['photodiode model', PHOTODIODE[s.photodiode]], ['orders', `${2 * s.orders + 1} x ${2 * s.orders + 1}`],
       ['plane waves', `${s.n} (grid ${s.ds})`], ...S.state.sites.map((n, b) => [`share on ${n}`, p4[b].toFixed(3)]),
       ['counted in total', p4.reduce((a, b) => a + b, 0).toFixed(3)], ['electrons per counted photon', s.qe[S.j].toFixed(3)],
       s.step !== null ? ['design step', s.step + 1] : null]);

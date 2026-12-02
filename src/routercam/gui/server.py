@@ -1,8 +1,8 @@
 """Local web server of the graphical interface: the pages of static/ and a JSON interface to gui.model.Project.
 
 It listens on 127.0.0.1 only and answers only requests addressed to this machine that do not come from a page of another
-site.  GET /api/NAME?key=value and POST /api/NAME with a JSON body call the function of that name below; an error of the
-model comes back as {"error": message} with status 400.
+site.  POST /api/NAME with a JSON body calls the function of that name below, and GET /api/NAME?key=value does so for
+the requests that change nothing (READS); an error of the model comes back as {"error": message} with status 400.
 """
 from __future__ import annotations
 
@@ -111,6 +111,7 @@ ROUTES = {
     "start": api_start,
     "stop": api_stop,
 }
+READS = {"state", "lens", "rays", "field", "stack", "patterns", "job", "map", "run"}
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -150,6 +151,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         u = urlparse(self.path)
         if u.path.startswith("/api/"):
+            if u.path[5:] in ROUTES.keys() - READS:
+                return self.reply(405, b'{"error": "this request takes POST"}')
             return self.call(u.path[5:], {k: v[0] for k, v in parse_qs(u.query).items()})
         name = u.path.lstrip("/") or "index.html"
         f = STATIC / name

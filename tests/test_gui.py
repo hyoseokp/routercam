@@ -359,7 +359,8 @@ def test_server(project):
         assert len(json.loads(get("/api/stack?x=0.3&y=0.4&device=cfa")[2])["layers"]) == 9
         req = urllib.request.Request(url + "/api/pixel", json.dumps(dict(fields=dict(spacer_um=1.0))).encode(), method="POST")
         assert json.loads(urllib.request.urlopen(req).read())["pixel"]["spacer_um"] == 1.0
-        for path, code in (("/api/field?x=9&y=9", 400), ("/api/nothing", 404), ("/../model.py", 404)):
+        for path, code in (("/api/field?x=9&y=9", 400), ("/api/nothing", 404), ("/../model.py", 404),
+                           ("/api/stop", 405)):                    # a request that changes the project takes POST
             with pytest.raises(urllib.error.HTTPError) as err:
                 get(path)
             assert err.value.code == code

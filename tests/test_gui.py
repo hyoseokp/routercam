@@ -78,6 +78,24 @@ def test_lens_views(project):
     assert len(f["opd_waves"]) == 9 and max(f["opd_rms"]) < 0.5
 
 
+def test_prescription_that_cannot_be_traced(project, tmp_path):
+    """A prescription with a glass that is not known is refused, also with a run open, and the lens stays."""
+    p, bad, run = project, tmp_path / "bad.json", tmp_path / "run"
+    bad.write_text(json.dumps(dict(surfaces=[dict(curvature=0.2, thickness=0.5, glass="unobtainium", semi_diameter=1.0,
+                                                  stop=True), dict(curvature=-0.2, thickness=4.5, semi_diameter=1.0)])))
+    run.mkdir()
+    (run / "config.json").write_text(json.dumps(dataclasses.asdict(DesignConfig(layers_um=(0.25, 0.25), grid=32))))
+    p.set_optics("triplet")
+    with pytest.raises(KeyError):
+        p.set_optics(str(bad))
+    assert p.lens_geometry()["name"] == "triplet 5 mm f/4" and p.half == 1.8
+    p.open(run)                                               # a run laid out for infinity: the lens is not traced
+    p.set_optics("triplet")
+    with pytest.raises(KeyError):
+        p.set_optics(str(bad))
+    assert p.lens_geometry()["name"] == "triplet 5 mm f/4"
+
+
 def test_router_on_color_filters(project):
     """The third device: the filters of the color-filter pixel on the photodiodes under the router, the distance from the
     router to the photodiodes kept; the filters absorb, and most where the router sends the wrong color."""

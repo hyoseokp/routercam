@@ -23,7 +23,8 @@
         <option value="router">Router pixel</option><option value="router_cf">Router on color filters</option>
         <option value="cfa">Color-filter pixel</option></select></label>
       <label title="(2N + 1) x (2N + 1) Fourier orders">orders <input id="orders" type="number" min="1" max="12" step="1"></label>
-      <label>pupil grid <input id="ds" type="number" min="0.005" max="0.5" step="0.005"></label>
+      <label title="Spacing of the plane waves of the pupil in direction sine">pupil grid <input id="ds" type="number"
+        min="0.005" max="0.5" step="0.005"></label>
       <select id="compute" title="Compute: where the solver runs, cpu or cuda"></select>
       <button id="btnSolve" class="primary" title="Coupled-wave solution at the selected sensor point">Solve</button>
       <label class="check" title="Solve at the selected point after each step of the design run, also of a run followed
@@ -31,13 +32,13 @@ from its folder"><input id="autoSolve" type="checkbox"> after each step</label>
     </div><div class="caption">Simulation</div></div>
   <div class="group"><div class="buttons">
       <button id="btnRun" title="Start or resume a design run">Start</button>
-      <button id="btnStop" disabled>Stop</button>
+      <button id="btnStop" disabled title="Stop the design run started from this page">Stop</button>
       <span id="runBadge" class="badge">no run</span>
     </div><div class="caption">Design run</div></div>
   <div class="group"><div class="buttons" id="wavelengths"></div><div class="caption">Wavelength (nm)</div></div>
   <div class="group"><div class="buttons">
-      <button data-view="iso">Iso</button><button data-view="top">Top</button><button data-view="front">Front</button>
-      <button data-view="side">Side</button><button data-view="fit">Fit</button>
+      <button data-view="iso">Iso</button><button data-view="top">Top</button><button data-view="front"
+        title="Along y">Front</button><button data-view="side" title="Along x">Side</button><button data-view="fit">Fit</button>
     </div><div class="caption">Pixel view</div></div>
 </header>
 <div id="main">
@@ -55,14 +56,17 @@ from its folder"><input id="autoSolve" type="checkbox"> after each step</label>
     <div class="viewport" id="micro"><div class="vptitle" id="microTitle">Pixel <span class="unit">(um)</span></div>
       <div class="hint">rays: directions of the plane waves, not the width of the light</div>
       <div class="tools low">
-        <label>explode <input id="explode" type="range" min="0" max="1" step="0.01" value="0"></label>
-        <label class="check"><input id="section" type="checkbox"> section</label>
-        <input id="sectionPos" type="range" min="0" max="1" step="0.005" value="0.5" disabled>
+        <label title="Move the layers apart">explode <input id="explode" type="range" min="0" max="1" step="0.01" value="0"></label>
+        <label class="check" title="Cut away the stack in front of a plane along x, as the Front view sees it"><input
+          id="section" type="checkbox"> section</label>
+        <input id="sectionPos" type="range" min="0" max="1" step="0.005" value="0.5" disabled
+          title="Position of the section plane along y">
         <label class="check" title="One line per plane wave of the pupil, in its direction, bent at the top of the stack as
 into SiO2: continued in SiO2 the lines meet at the focus of the lens. Every plane wave lights the whole unit cell, so the
 lines give directions, not the width or the path of the light"><input id="showRays" type="checkbox" checked> rays</label>
-        <label class="check"><input id="showMap" type="checkbox" checked> light</label>
-        <label class="check"><input id="repeat" type="checkbox"> 3 x 3</label>
+        <label class="check" title="The light of the solution on the photodiode plane; without one, the colors of the four
+photodiodes"><input id="showMap" type="checkbox" checked> light</label>
+        <label class="check" title="The unit cell with its eight neighbors"><input id="repeat" type="checkbox"> 3 x 3</label>
       </div>
       <div class="scalebar"><div></div><span></span></div><div class="tip" id="microTip"></div></div>
   </section>

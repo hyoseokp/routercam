@@ -655,7 +655,7 @@ function props() {
         `${scored.score.toFixed(3)} dB at step ${scored.step + 1} (worst field point ${scored.worst.toFixed(3)} dB)`] : null,
       last ? ['beta', +last.beta.toPrecision(3)] : null, last && last.s ? ['seconds per step', last.s] : null,
       ['layers', t.every((v) => v === t[0]) ? `${t.length} x ${t[0]} um` : `${t.join(', ')} um`],
-      ['orders, pupil grid', `${c.orders}, ${c.ds}`]]);
+      ['orders, pupil grid', `${2 * c.orders + 1} x ${2 * c.orders + 1}, ${c.ds}`]]);
   } else if (S.state.opened) html += rowsOf('Design', [['design file', S.state.opened]]);
   p.innerHTML = html;
 }

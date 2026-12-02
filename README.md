@@ -82,7 +82,7 @@ color-filter pixel and the router on color filters at one sensor point.</sub></t
 <tr>
 <td width="50%" valign="top"><a href="docs/gui_lens.png"><img src="docs/gui_lens.png" alt="The example triplet with rays to an off-axis point"></a><br>
 <sub><b>A real lens.</b> The example triplet traced to an off-axis point, with the pupil colored by wavefront error.</sub></td>
-<td width="50%" valign="top"><a href="docs/gui_run.png"><img src="docs/gui_run.png" alt="The optimization tab of a design run"></a><br>
+<td width="50%" valign="top"><a href="docs/gui_run.png"><img src="docs/gui_run.png" alt="The design run tab"></a><br>
 <sub><b>A design run.</b> Objective, gain by exposure, shift coefficients and beta against the step, followed from the
 folder of the run.</sub></td>
 </tr>

@@ -193,7 +193,7 @@ async function select(x, y, fit = false) {
     macro.setSelection(x, y, label);
     if (S.j === j) macro.setRays(rays, color3()); else drawRays().catch(fail);    // another wavelength meanwhile
     micro.setStack(stack);
-    $('microTitle').textContent = `${DEVICE[S.device]} at ${xyText(x, y)} mm`;
+    $('microTitle').innerHTML = `${DEVICE[S.device]} <span class="unit">(um)</span> at ${xyText(x, y)} mm`;
     showLight();                                        // draws the rays, which the box of the view takes in
     if (fit) microVp.fit(micro.bounds(), microVp.views.iso);
     draw();

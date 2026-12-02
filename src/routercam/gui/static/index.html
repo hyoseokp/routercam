@@ -33,7 +33,7 @@ from its folder"><input id="autoSolve" type="checkbox"> after each step</label>
       <button id="btnRun" title="Start or resume a design run">Start</button>
       <button id="btnStop" disabled>Stop</button>
       <span id="runBadge" class="badge">no run</span>
-    </div><div class="caption">Optimization</div></div>
+    </div><div class="caption">Design run</div></div>
   <div class="group"><div class="buttons" id="wavelengths"></div><div class="caption">Wavelength (nm)</div></div>
   <div class="group"><div class="buttons">
       <button data-view="iso">Iso</button><button data-view="top">Top</button><button data-view="front">Front</button>
@@ -43,7 +43,7 @@ from its folder"><input id="autoSolve" type="checkbox"> after each step</label>
 <div id="main">
   <aside id="left"><div class="paneltitle">Model</div><div id="tree"></div></aside>
   <section id="views">
-    <div class="viewport" id="macro"><div class="vptitle">Lens and sensor <span class="unit">mm</span></div>
+    <div class="viewport" id="macro"><div class="vptitle">Lens and sensor <span class="unit">(mm)</span></div>
       <div class="hint">click the sensor to pick a point</div>
       <div class="tools views"><button data-lens-view="iso">Iso</button><button data-lens-view="front"
           title="Along the axis, from the object">Front</button><button data-lens-view="side"
@@ -52,7 +52,7 @@ from its folder"><input id="autoSolve" type="checkbox"> after each step</label>
         <label>focus <input id="focus" type="range" min="0" max="12" step="0.25" value="0"></label>
         <span id="focusText"></span></div>
       <div class="scalebar"><div></div><span></span></div></div>
-    <div class="viewport" id="micro"><div class="vptitle"><span id="microTitle">Pixel</span> <span class="unit">um</span></div>
+    <div class="viewport" id="micro"><div class="vptitle" id="microTitle">Pixel <span class="unit">(um)</span></div>
       <div class="hint">rays: directions of the plane waves, not the width of the light</div>
       <div class="tools low">
         <label>explode <input id="explode" type="range" min="0" max="1" step="0.01" value="0"></label>
@@ -74,7 +74,7 @@ lines give directions, not the width or the path of the light"><input id="showRa
     <button data-tab="spectrum">Spectral response</button>
     <button data-tab="plane">Photodiode plane</button>
     <button data-tab="layers">Layers</button>
-    <button data-tab="run">Optimization</button>
+    <button data-tab="run">Design run</button>
     <button data-tab="log">Log</button>
   </nav>
   <div class="tab on" id="tab-pupil">
@@ -95,7 +95,7 @@ lines give directions, not the width or the path of the light"><input id="showRa
 <footer id="status"><span id="statusText">loading</span><span id="progress"><i></i></span><span id="statusRight"></span></footer>
 
 <dialog id="dlgOpen"><form method="dialog"><h3>Open</h3>
-  <label>Run folder of routercam design, or a design file (npz with mask and a)
+  <label>Run folder of routercam design, or a design file (npz with mask or theta)
     <input name="path" type="text" size="64" placeholder="runs/design1" required></label>
   <label>Layer thicknesses of a design file (um)<input name="layers" type="text" placeholder="0.25x16"></label>
   <menu><button type="button" value="cancel">Cancel</button>
@@ -134,7 +134,7 @@ lines give directions, not the width or the path of the light"><input id="showRa
   <label>Output folder<input name="out" type="text" size="64" placeholder="runs/design1" required></label>
   <div class="row"><label>Layers<input name="nlayers" type="number" min="1" required></label>
     <label>Thickness (um)<input name="thick" type="number" step="any" min="0.02" required></label>
-    <label>Grid<input name="grid" type="number" min="16" max="256" required></label>
+    <label>Pattern grid<input name="grid" type="number" min="16" max="256" required></label>
     <label>Orders<input name="orders" type="number" min="1" required></label></div>
   <div class="row"><label>Pupil grid<input name="ds" type="number" step="any" min="0.02" required></label>
     <label>Steps<input name="steps" type="number" min="1" required></label>

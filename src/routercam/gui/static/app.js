@@ -685,6 +685,7 @@ $('demoPreset').onclick = () => {
   const e = $('dlgRun').querySelector('form').elements;
   Object.entries({ nlayers: 4, thick: 0.25, grid: 32, orders: 3, ds: 0.15, steps: 60, pool: 6, threads: 1 }).forEach(([k, v]) => { e[k].value = v; });
   e.synthetic.checked = true;
+  e.out.value = '';                                   // a new folder: that of the open run holds another design
 };
 
 $('btnStop').onclick = async () => {

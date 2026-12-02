@@ -719,6 +719,15 @@ class Project:
                 if not synthetic and (not f or not Path(f).exists()):
                     raise ValueError(f"{name}: give an existing file or choose the synthetic scenes")
             out = Path(out_dir)
+            cfg, _ = config_from(config)
+            if (out / "config.json").exists() and config_from(json.loads((out / "config.json").read_text()))[1]:
+                raise ValueError(f"{out} holds a run of another version of routercam: choose another output folder")
+            if (out / "theta.npz").exists():                # a run to resume: of the same layers and grid
+                with np.load(out / "theta.npz") as z:
+                    shape = z["theta"].shape
+                if shape != (len(cfg.layers_um), cfg.grid, cfg.grid):
+                    raise ValueError(f"{out} holds a run of {shape[0]} layers on a grid of {shape[-1]}: choose another "
+                                     "output folder")
             out.mkdir(parents=True, exist_ok=True)
             d = dict(config)
             if synthetic:

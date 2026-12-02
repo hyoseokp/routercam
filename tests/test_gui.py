@@ -274,6 +274,22 @@ def test_no_folder_given(tmp_path, monkeypatch, idle_runs):
     assert not idle_runs and list(tmp_path.iterdir()) == []
 
 
+def test_start_in_the_folder_of_another_run(tmp_path, idle_runs):
+    """Start in the folder of a run with another layer count or grid, or of a run of another version of the package, is
+    refused and leaves the folder as it was."""
+    p = Project()
+    p.set_optics(None, 3.0)
+    run, cfg = tmp_path / "run", DesignConfig(layers_um=(0.25,) * 3, grid=32)
+    run.mkdir()
+    np.savez(run / "theta.npz", theta=np.full((3, 32, 32), 0.5, np.float32), a=[1.0, 0.8, 0.6], step=4, beta=8.0)
+    with pytest.raises(ValueError, match="3 layers on a grid of 32"):
+        p.start_run(run, dict(layers_um=[0.25, 0.25], grid=32), synthetic=True)
+    (run / "config.json").write_text(json.dumps(dict(dataclasses.asdict(cfg), field_order="cycle")))
+    with pytest.raises(ValueError, match="another version"):
+        p.start_run(run, dataclasses.asdict(cfg), synthetic=True)
+    assert not idle_runs and sorted(f.name for f in run.iterdir()) == ["config.json", "theta.npz"]
+
+
 def test_run_folder_that_does_not_load(tmp_path):
     """A run folder whose settings or lens do not load (a file being written) leaves the project as it was, and a path
     that does not exist is refused in plain words."""

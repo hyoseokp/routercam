@@ -129,16 +129,21 @@ def test_solution_on_its_own_pupil_grid(project):
 
 
 def test_prescription_that_cannot_be_traced(project, tmp_path):
-    """A prescription with a glass that is not known is refused, also with a run open, as are a file that is not there
-    and one that holds no prescription, and the lens stays."""
+    """A prescription with a glass that is not known, or whose pupil is closed on the axis, is refused, also with a run
+    open, as are a file that is not there and one that holds no prescription, and the lens stays."""
     p, bad, run = project, tmp_path / "bad.json", tmp_path / "run"
     bad.write_text(json.dumps(dict(surfaces=[dict(curvature=0.2, thickness=0.5, glass="unobtainium", semi_diameter=1.0,
                                                   stop=True), dict(curvature=-0.2, thickness=4.5, semi_diameter=1.0)])))
+    s = lens.example_phone().surfaces                         # a front of the first element so curved that no ray passes
+    s[1] = dataclasses.replace(s[1], curvature=50.0)
+    lens.Lens(s).to_json(tmp_path / "closed.json")
     run.mkdir()
     (run / "config.json").write_text(json.dumps(dataclasses.asdict(DesignConfig(layers_um=(0.25, 0.25), grid=32))))
     p.set_optics("triplet")
     with pytest.raises(ValueError, match="glass 'unobtainium' is not known"):
         p.set_optics(str(bad))
+    with pytest.raises(ValueError, match="closed.json: the pupil at the image height 0.0 mm is closed"):
+        p.set_optics(str(tmp_path / "closed.json"))
     for path in (tmp_path / "none.json", run / "config.json", tmp_path / "design.npz"):
         with pytest.raises(ValueError, match="no such file or not a lens prescription"):
             p.set_optics(str(path))
@@ -147,7 +152,9 @@ def test_prescription_that_cannot_be_traced(project, tmp_path):
     p.set_optics("triplet")
     with pytest.raises(ValueError, match="glass 'unobtainium' is not known"):
         p.set_optics(str(bad))
-    assert p.lens_geometry()["name"] == "triplet 5 mm f/4"
+    with pytest.raises(ValueError, match="closed.json: the pupil at the image height 0.0 mm is closed"):
+        p.set_optics(str(tmp_path / "closed.json"))
+    assert p.lens_geometry()["name"] == "triplet 5 mm f/4" and p.field(0.0, 0.0)["n"] > 0
 
 
 def test_pixel_settings_that_cannot_be(project):

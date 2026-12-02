@@ -299,8 +299,11 @@ class Project:
                 self.set_lens(self.lens)
                 if self.lens is not None:
                     self.lens.paraxial()                    # as the lens view: every glass, and the power
+                    self.sample(0.0, 0.0)                   # as the other views, run or not: an open pupil on the axis
             except KeyError as ex:                          # a glass name that routercam.lens does not know
                 raise ValueError(f"{lens_path}: glass {ex} is not known") from ex
+            except ValueError as ex:                        # no chief ray, a closed pupil, a focus out of reach
+                raise ValueError(f"{lens_path}: {ex}") from ex
             self.lens_path = str(lens_path or "")
             self.version += 1
 

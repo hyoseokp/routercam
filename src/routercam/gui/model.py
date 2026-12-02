@@ -526,6 +526,8 @@ class Project:
                 self.solve(job=job, **kw)
             except (RuntimeError, ValueError) as ex:
                 job.error, job.done = str(ex)[:300], True
+            except Exception as ex:
+                job.error, job.done = f"{type(ex).__name__}: {ex}"[:300], True
         with self.lock:
             self.solves += 1
             jid = f"j{self.solves}"

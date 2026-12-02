@@ -132,6 +132,16 @@ def test_solve_ids(project):
         p.intensity(ids[0], 4)
 
 
+def test_solve_that_fails(project):
+    """A solve ends with its error, of whatever kind."""
+    job = project.jobs[project.start_solve(x=0.0, y=0.0, ds=-0.1)]
+    for _ in range(200):
+        if job.done:
+            break
+        time.sleep(0.05)
+    assert job.done and job.error.startswith("IndexError")
+
+
 def test_run_watched_from_its_folder(tmp_path):
     """A design run started from the interface writes its folder; the project reads the history and the densities while
     it runs and after it, and a second project opens the folder."""

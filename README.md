@@ -102,8 +102,8 @@ folder of the run.</sub></td>
 </table>
 
 The 3D views use three.js, which the page loads from a CDN, so the browser needs network access the first time. Solve
-runs on the CPU with up to four threads unless `--threads` says otherwise, or on the GPU from the compute menu of the
-ribbon, which is there when the CUDA kernels of spectra-rcwa can be compiled (torch 2.8 or newer).
+runs on the CPU with up to four threads unless `--threads` says otherwise, or on the GPU, which the compute menu of the
+ribbon offers when the CUDA kernels of spectra-rcwa can be compiled (torch 2.8 or newer).
 
 ## Install
 

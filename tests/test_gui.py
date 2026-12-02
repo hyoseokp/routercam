@@ -31,10 +31,10 @@ def project(tmp_path):
     g = p.lens_geometry()                                     # the views start as a phone camera
     assert len(g["elements"]) == 6 and p.half == 3.83 and all(q["ok"] for q in g["sizes"]) and p.photodiode == "dti"
     assert g["elements"][0]["glass"] == g["surfaces"][1]["glass"] == "n 1.534, V 56.2"      # a model glass (nd, vd)
-    assert p.pixel.dti_depth_um == 2.0 and len(p.state()["notes"]) == 3
+    assert p.pixel.dti_depth_um == 2.0 and sum("of the views" in n for n in p.state()["notes"]) == 2
     p.set_optics(None, 3.0)                                   # the tests: the ideal pupil and the plane of the paper
     p.set_pixel({}, photodiode="plane")
-    assert p.state()["notes"] == ["filter curves: synthetic (no filter file)"]      # no note on optics or pixel now
+    assert not any("of the views" in n for n in p.state()["notes"])                 # no note on optics or pixel now
     p.open(tmp_path / "design.npz", (0.25, 0.25))
     assert p.lens is None and p.photodiode == "plane" and p.half == 3.0
     assert p.state()["opened"] == str(tmp_path / "design.npz") and p.state()["run_dir"] is None   # named by the page

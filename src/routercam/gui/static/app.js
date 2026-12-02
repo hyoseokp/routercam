@@ -718,9 +718,10 @@ $('btnRun').onclick = () => dialog('dlgRun', (e) => {
   e.nlayers.value = c.layers_um.length;
   e.thick.value = c.layers_um[0];
   for (const k of ['grid', 'orders', 'ds', 'steps', 'pool', 'design_crops', 'filters']) e[k].value = c[k];
-  e.photodiode.value = c.photodiode === 'dti' ? 'column' : c.photodiode;
-  e.cfa_model.value = c.cfa_model;
   e.design.value = S.device === 'router_cf' || S.state.pixel.filters ? 'router_cf' : 'router';
+  e.photodiode.value = c.photodiode === 'dti' || (c.photodiode === 'plane' && e.design.value === 'router_cf') ? 'column'
+    : c.photodiode;                                   // a router on color filters is designed on silicon
+  e.cfa_model.value = c.cfa_model;
   e.init.value = 0.5;
   e.device.value = 'cpu';
   e.threads.value = S.state.threads;

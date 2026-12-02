@@ -678,9 +678,18 @@ $('btnOpen').onclick = () => dialog('dlgOpen', (e) => { e.path.value = S.runDir 
   if (await reload()) status(`opened ${pathOf(e.path.value)}`);
 });
 
-$('btnOptics').onclick = () => dialog('dlgOptics', (e) => { e.half.value = S.state.half; }, async (e) => {
+$('btnOptics').onclick = () => dialog('dlgOptics', (e) => {         // the optics in use: an example, a file or the ideal pupil
+  const from = S.state.lens_path, example = ['', 'phone', 'triplet', 'doublet'].includes(from);
+  e.kind.value = example ? from : 'file';
+  e.lens.value = example ? '' : from;
+  e.kind.onchange = () => { e.lens.disabled = e.kind.value !== 'file'; };
+  e.kind.onchange();
+  e.half.value = S.state.half;
+}, async (e) => {
   const lens = e.kind.value === 'file' ? pathOf(e.lens.value) : e.kind.value;
-  await api('optics', { lens, half: e.kind.value === 'file' || !lens ? e.half.value : '' }, true);
+  if (e.kind.value === 'file' && !lens) throw new Error('give the prescription file of the lens');
+  const half = e.kind.value === 'file' || !lens || +e.half.value !== S.state.half ? e.half.value : '';   // or that of the example
+  await api('optics', { lens, half }, true);
   if (await reload()) status(`optics: ${S.state.lens || 'ideal pupil'}, half diagonal ${S.state.half} mm`);
 });
 

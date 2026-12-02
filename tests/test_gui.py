@@ -89,9 +89,11 @@ def test_lens_views(project, tmp_path):
     """With the example triplet: the lens outline, the chief ray on the point and the other rays within the transverse
     aberration of it, another wavelength beside it (lateral color), and a pupil grid fine enough for the f/4 pupil."""
     p = project
+    assert p.state()["lens_path"] == ""                       # the ideal pupil, as the Optics dialog names it
     p.set_optics("triplet")
     g = p.lens_geometry()
     assert len(g["elements"]) == 3 and g["efl"] == pytest.approx(5.0, abs=2e-3) and p.half == 1.8
+    assert p.state()["lens_path"] == "triplet"
     assert p.state()["notes"][-1] == "optics of the views: triplet 5 mm f/4; the settings have the ideal pupil"
     assert all(abs(el["outline"][0][0]) < 1e-12 and el["z"][0] < el["z"][1] < 0 for el in g["elements"])
     r = p.rays(1.2, 0.9, 540.0)
@@ -110,6 +112,7 @@ def test_lens_views(project, tmp_path):
     unnamed.to_json(tmp_path / "unnamed.json")
     p.set_optics(str(tmp_path / "unnamed.json"))
     assert p.state()["lens"] == p.lens_geometry()["name"] == "lens"           # a lens to the page, by any name
+    assert p.state()["lens_path"] == str(tmp_path / "unnamed.json")
 
 
 def test_prescription_that_cannot_be_traced(project, tmp_path):
@@ -520,9 +523,11 @@ def test_lens_that_a_run_moves(tmp_path):
         return moved.paraxial()["efl"]
 
     p = Project()
+    assert p.state()["lens_path"] == "phone"
     p.open(run)                                               # before the first step: the lens of the settings
     g = p.lens_geometry()
     assert "start" not in g and g["efl"] == pytest.approx(efl0) and len(g["elements"]) == 2 and len(g["surfaces"]) == 3
+    assert p.state()["lens_path"] == str(tmp_path / "start.json")
     assert [s["stop"] for s in g["surfaces"]] == [True, False, False] and g["surfaces"][-1]["glass"] == "air"
     for dc in (1e-4, 2e-4):
         v, efl = p.version, step(dc)
@@ -531,6 +536,7 @@ def test_lens_that_a_run_moves(tmp_path):
         assert g["efl"] == pytest.approx(efl) and g["start"]["efl"] == pytest.approx(efl0) and abs(efl - efl0) > 1e-3
         assert g["surfaces"][0]["curvature"] - g["start"]["surfaces"][0]["curvature"] == pytest.approx(dc)
         assert len(g["start"]["elements"]) == 2 and json.dumps(g, allow_nan=False)
+        assert p.state()["lens_path"] == str(run / "lens.json")
     v = p.version
     assert p.run_state()["version"] == v                      # an unchanged file is not read again
     q = Project()

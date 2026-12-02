@@ -177,19 +177,21 @@ class Project:
                 self.pixel = dataclasses.replace(self.pixel, dti_depth_um=VIEW_TRENCH_UM)
                 self.cfa_pixel = dataclasses.replace(self.cfa_pixel, dti_depth_um=VIEW_TRENCH_UM)
         self.lens, self.lens_start, mtime = lens, None, {}
+        if lens is None:                                    # its file or example name, as set_optics takes it
+            self.lens_path = ""
         if lens is None and cfg.lens:
             saved, start = self.run_dir / "lens.json" if self.run_dir else None, Path(cfg.lens)
             if saved is not None and saved.exists():        # the lens as the run left it, and the one it started from
                 mtime["lens.json"] = saved.stat().st_mtime_ns
-                self.lens = Lens.from_json(saved)
+                self.lens, self.lens_path = Lens.from_json(saved), str(saved)
                 self.lens_start = Lens.from_json(start) if start.exists() else None
             elif start.exists():
-                self.lens = Lens.from_json(start)
+                self.lens, self.lens_path = Lens.from_json(start), cfg.lens
             else:
                 self.notes.append(f"lens file {cfg.lens} not found: the ideal pupil is shown")
         elif lens is None and not self.ideal:
             make, self.half = EXAMPLE_LENSES["phone"]
-            self.lens = make()
+            self.lens, self.lens_path = make(), "phone"
         if cfg.half_diagonal_mm > 0:
             self.half = cfg.half_diagonal_mm
         self.focus = cfg.focus_distance_mm or math.inf      # the views start at the focus of the design
@@ -284,6 +286,7 @@ class Project:
                 self.lens, self.half, self.lens_start, self.focus, self.ideal = before
                 self.set_lens(self.lens)
                 raise
+            self.lens_path = str(lens_path or "")
             self.version += 1
 
     def set_focus(self, distance_mm=None):
@@ -378,7 +381,7 @@ class Project:
                         photodiode=self.photodiode, pixel={**px, "filters": self.pixel.filters is not None},
                         cfa_pixel={**cpx, "filters": self.cfa_pixel.filters is not None},
                         filters=np.asarray(self.filters).tolist(),
-                        lens=(self.lens.name or "lens") if self.lens is not None else None,
+                        lens=(self.lens.name or "lens") if self.lens is not None else None, lens_path=self.lens_path,
                         focus=self.focus if math.isfinite(self.focus) else None,
                         run_dir=str(self.run_dir) if self.run_dir else None, version=self.version,
                         config_version=self.config_version,
@@ -659,6 +662,7 @@ class Project:
                     if self.lens_start is None:
                         self.lens_start = self.lens                    # the lens that the run started from
                     self.set_lens(lens)
+                    self.lens_path = str(f)
                     self.version += 1
                 else:
                     with np.load(f) as z:

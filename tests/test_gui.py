@@ -57,6 +57,9 @@ def test_views_of_a_sensor_point(project):
     assert np.array_equal(got, ref.layers[0][0].numpy().astype(np.uint8))
     assert [m["name"] for m in s["materials"]] == ["SiO2", "SiN"] and s["materials"][1]["n"] == pytest.approx(2.0543, abs=1e-3)
     assert json.dumps(p.state()) and p.patterns()["fill"] == pytest.approx(p.mask.mean((1, 2)).tolist())
+    for mode, below in (("column", ["arc"]), ("dti", ["arc", "trenches"])):     # the trenches where the solve has them
+        p.set_pixel(dict(dti_depth_um=1.0), photodiode=mode)
+        assert [l["kind"] for l in p.stack(x, y)["layers"]] == ["router", "router", "spacer"] + below
 
 
 def test_lens_views(project, tmp_path):

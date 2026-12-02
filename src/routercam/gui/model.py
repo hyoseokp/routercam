@@ -445,6 +445,8 @@ class Project:
             ps = self.sample(x, y)
             t = shift_tangent(ps.shift_cra, ps.az)
             px, has_router = self.device_pixel(device)
+            if self.photodiode != "dti":                    # the trenches as the solve takes them (sensor_problem)
+                px = dataclasses.replace(px, dti_depth_um=0.0)
             router = (self.binary(), c.layers_um, self.a) if has_router else None
             silicon = self.photodiode != "plane"
             st = stacks.build(px, c.grid, c.period_um, router, t, silicon)

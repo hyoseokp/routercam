@@ -147,14 +147,15 @@ export class MicroView {
     });
     this.setBase();
     this.apply();
-    return this.bounds();
   }
 
-  // Box of the stack with the rays above it and the silicon below, as it is drawn now.
+  // Box of the stack with the rays above it and the silicon below, and of the neighbors and the rays as they are drawn.
   bounds() {
-    const st = this.stack, lift = this.opt.explode * this.gap() * this.groups.length;
+    const st = this.stack, lift = this.opt.explode * this.gap() * this.groups.length, e = this.opt.repeat ? st.period : 0;
     const top = Math.max(st.height, st.focus) + lift + (this.opt.rays ? 0.9 + 0.35 * st.height : 0.2);
-    return new THREE.Box3(new THREE.Vector3(0, 0, st.silicon ? -st.si_depth : -0.25), new THREE.Vector3(st.period, st.period, top));
+    const box = new THREE.Box3(new THREE.Vector3(-e, -e, st.silicon ? -st.si_depth : -0.25),
+      new THREE.Vector3(st.period + e, st.period + e, top));
+    return this.opt.rays ? box.union(new THREE.Box3().setFromObject(this.beam)) : box;
   }
 
   // Photodiode plane (with the light map or the colors of the sites), below it the silicon in which the light is
@@ -298,6 +299,7 @@ export class MicroView {
     t.position.copy(chief[0]).lerp(chief[1], 0.5);          // halfway along it in air, clear of the edges of the view
     this.beam.add(t);
     this.showRays();
+    this.vp.box = this.bounds();
     this.vp.dirty = true;
   }
 

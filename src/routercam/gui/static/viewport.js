@@ -91,14 +91,23 @@ export class Viewport {
     this.dirty = true;
   }
 
-  // Look at the box from the direction dir (target to camera).
+  // Look at the box from the direction dir (target to camera), the box filling the view across it or up it below a
+  // tool row that spans the top of the view.
   fit(box = this.box, dir = null) {
     this.box = box.clone();
-    const c = box.getCenter(new THREE.Vector3()), size = box.getSize(new THREE.Vector3()).length() || 1;
+    const c = box.getCenter(new THREE.Vector3()), s = box.getSize(new THREE.Vector3()), size = s.length() || 1;
     const d = (dir ? new THREE.Vector3(...dir) : this.camera.position.clone().sub(this.controls.target)).normalize();
+    this.camera.position.copy(c).addScaledVector(d, 4 * size);
+    this.camera.lookAt(c);
+    const [right, up] = [[1, 0, 0], [0, 1, 0]].map((v) => new THREE.Vector3(...v).applyQuaternion(this.camera.quaternion));
+    const reach = (v) => s.x * Math.abs(v.x) + s.y * Math.abs(v.y) + s.z * Math.abs(v.z);      // of the box along v
+    const w = this.el.clientWidth || 1, h = this.el.clientHeight || 1;
+    const rows = [...this.el.querySelectorAll('.tools')].filter((t) => 2 * t.offsetWidth > w);   // not one in a corner
+    const band = Math.min(h / 2, Math.max(0, ...rows.map((t) => t.offsetTop + t.offsetHeight)));
+    this.half = 0.56 * Math.max(reach(up) * h / (h - band), reach(right) * h / w) || 1;
+    c.addScaledVector(up, band * this.half / h);           // the middle of the view below the tool rows
     this.controls.target.copy(c);
     this.camera.position.copy(c).addScaledVector(d, 4 * size);
-    this.half = 0.56 * size;
     this.camera.zoom = 1;
     this.resize();
     this.controls.update();

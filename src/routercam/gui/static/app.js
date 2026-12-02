@@ -192,10 +192,10 @@ async function select(x, y, fit = false) {
     const label = `${xyText(x, y)} mm, chief ray ${field.cra.toFixed(1)} deg`;
     macro.setSelection(x, y, label);
     if (S.j === j) macro.setRays(rays, color3()); else drawRays().catch(fail);    // another wavelength meanwhile
-    const box = micro.setStack(stack);
-    if (fit) microVp.fit(box, microVp.views.iso);
+    micro.setStack(stack);
     $('microTitle').textContent = `${DEVICE[S.device]} at ${xyText(x, y)} mm`;
-    showLight();
+    showLight();                                        // draws the rays, which the box of the view takes in
+    if (fit) microVp.fit(micro.bounds(), microVp.views.iso);
     draw();
     if (!S.solving) status(`selected ${label}`);
     return true;

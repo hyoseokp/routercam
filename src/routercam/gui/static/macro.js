@@ -127,8 +127,8 @@ export class MacroView {
       sizeAttenuation: false }));
 
     this.root.add(sensor, axis, stop, lens, this.parts['field points']);
-    const box = new THREE.Box3().setFromPoints([P(-s.width / 2, -s.height / 2, -1.25 * len), P(s.width / 2, s.height / 2, 0),
-      P(0, 2 * geo.stop.radius, geo.stop.z), P(0, -2 * geo.stop.radius, geo.stop.z)]);
+    // the box of the lens, the stop and the sensor, into which the rays and the axis come from outside
+    const box = new THREE.Box3().expandByObject(sensor).expandByObject(stop).expandByObject(lens);
     this.vp.box = box;
     this.vp.dirty = true;
     return box;

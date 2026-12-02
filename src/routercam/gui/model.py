@@ -487,6 +487,7 @@ class Project:
             version, step = self.version, self.step
         nw = len(WAVELENGTHS_NM)
         chunks = min(4 * nw, nw * len(ps.sx))              # batches of solves, for the progress
+        total = chunks + 1 + nw                             # the batches, the reference field, a pass per wavelength
         with self.compute, torch.no_grad():
             pr = sensor_problem(ps, px, c.grid, router, mode, c.period_um, orders, self.focus_above, compute, chunks=chunks)
             parts = []
@@ -494,17 +495,20 @@ class Project:
                 if job.cancel:
                     raise RuntimeError("cancelled")
                 parts.append(solve_sensor(pr, k))
-                job.progress = (k + 1) / (chunks + 2)
+                job.progress = (k + 1) / total
             amps = torch.cat([p[0] for p in parts])
             aux = None if parts[0][1] is None else tuple(torch.cat([p[1][i] for p in parts]) for i in range(3))
             tm = sensor_model(pr, pr.ref_solver.field(pr.ref_layers), self.const)
-            job.progress = (chunks + 1) / (chunks + 2)
+            job.progress = (chunks + 1) / total
             shares, maps = [], []
             for j in range(nw):
+                if job.cancel:
+                    raise RuntimeError("cancelled")
                 O, T = tm.overlaps(amps, j, aux)
                 share = torch.stack([torch.diagonal(O[b], dim1=1, dim2=2).real.mean(0) for b in SITES], 1)
                 shares.append(share.cpu().numpy())
                 maps.append(tm.intensity(amps, j, T, aux).cpu().numpy().astype(np.float32))
+                job.progress = (chunks + 2 + j) / total
         w = np.asarray(ps.weights, float)
         shares = np.array(shares)
         qe = self.const["QE"] if tm.qe is None else tm.qe

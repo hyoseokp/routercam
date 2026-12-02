@@ -15,6 +15,7 @@ import torch
 from conftest import toy_density
 from routercam import constants, evaluate, lens, pupil, stacks
 from routercam.design import DesignConfig
+from routercam.gui import model
 from routercam.gui.model import Project
 from routercam.gui.server import make_server
 
@@ -140,6 +141,19 @@ def test_solve_that_fails(project):
             break
         time.sleep(0.05)
     assert job.done and job.error.startswith("IndexError")
+
+
+def test_cancel_after_the_solves(project, monkeypatch):
+    """A solve cancelled while it sums the solutions up stops there."""
+    job, sensor_model = model.Job(), model.sensor_model
+
+    def cancel(*args):
+        job.cancel = True
+        return sensor_model(*args)
+    monkeypatch.setattr(model, "sensor_model", cancel)
+    with pytest.raises(RuntimeError, match="cancelled"):
+        project.solve(0.3, 0.2, job=job)
+    assert job.progress < 1.0
 
 
 def test_run_watched_from_its_folder(tmp_path):

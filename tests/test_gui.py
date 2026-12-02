@@ -137,7 +137,7 @@ def test_prescription_that_cannot_be_traced(project, tmp_path):
     run.mkdir()
     (run / "config.json").write_text(json.dumps(dataclasses.asdict(DesignConfig(layers_um=(0.25, 0.25), grid=32))))
     p.set_optics("triplet")
-    with pytest.raises(KeyError):
+    with pytest.raises(ValueError, match="glass 'unobtainium' is not known"):
         p.set_optics(str(bad))
     for path in (tmp_path / "none.json", run / "config.json", tmp_path / "design.npz"):
         with pytest.raises(ValueError, match="no such file or not a lens prescription"):
@@ -145,7 +145,7 @@ def test_prescription_that_cannot_be_traced(project, tmp_path):
     assert p.lens_geometry()["name"] == "triplet 5 mm f/4" and p.half == 1.8
     p.open(run)                                               # a run laid out for infinity: the lens is not traced
     p.set_optics("triplet")
-    with pytest.raises(KeyError):
+    with pytest.raises(ValueError, match="glass 'unobtainium' is not known"):
         p.set_optics(str(bad))
     assert p.lens_geometry()["name"] == "triplet 5 mm f/4"
 

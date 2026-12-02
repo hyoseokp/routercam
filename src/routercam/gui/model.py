@@ -295,9 +295,12 @@ class Project:
             if str(lens_path or "") != self.lens_path:      # another lens: at infinity, without a start lens
                 self.lens_start, self.focus = None, math.inf
             self.ideal = self.lens is None
-            self.set_lens(self.lens)
-            if self.lens is not None:
-                self.lens.paraxial()                        # as the lens view: every glass, and the power
+            try:
+                self.set_lens(self.lens)
+                if self.lens is not None:
+                    self.lens.paraxial()                    # as the lens view: every glass, and the power
+            except KeyError as ex:                          # a glass name that routercam.lens does not know
+                raise ValueError(f"{lens_path}: glass {ex} is not known") from ex
             self.lens_path = str(lens_path or "")
             self.version += 1
 

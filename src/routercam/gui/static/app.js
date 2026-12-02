@@ -113,6 +113,10 @@ async function reload(fit = true) {
   }
   const parts = (S.state.opened || '').split(/[\\/]/).filter(Boolean);     // the tab named by the run or design file
   document.title = parts.length ? `${parts.slice(-2).join('/')} - RouterCam` : 'RouterCam';
+  const own = S.state.pixel.filters;                  // a router pixel with filters of its own is the router on color filters
+  $('device').querySelector('[value=router]').disabled = own;
+  if (own && S.device === 'router') S.device = 'router_cf';
+  $('device').value = S.device;
   const c = S.state.config;
   $('orders').value = Math.min(c.orders, 6);
   $('ds').value = S.state.ds;

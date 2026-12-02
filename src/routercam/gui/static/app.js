@@ -551,6 +551,15 @@ function props() {
 
 // ---- design run
 
+// The log of a run started from this page, kept at its end while it is read there.
+function showLog(text) {
+  const el = $('log'), t = text === null ? 'The log is kept for design runs started from this page.' : text;
+  if (el.textContent === t) return;
+  const end = el.scrollTop + el.clientHeight >= el.scrollHeight - 4;
+  el.textContent = t;
+  if (end) el.scrollTop = el.scrollHeight;
+}
+
 async function poll() {
   try {
     const r = await api('run', { since: S.rows.length });
@@ -583,7 +592,7 @@ async function poll() {
     $('statusRight').textContent = live ? `design run: step ${done} of ${r.steps}${left}` : '';
     $('btnStop').disabled = !r.running;
     $('btnRun').disabled = r.running;
-    $('log').textContent = r.log;
+    showLog(r.log);
     if (grew || was !== r.running || wasFollowed !== S.followed) {
       drawRun();
       props();
@@ -728,7 +737,9 @@ document.querySelectorAll('#tabs button').forEach((b) => {
   b.onclick = () => {
     document.querySelectorAll('#tabs button').forEach((q) => q.classList.toggle('on', q === b));
     document.querySelectorAll('.tab').forEach((q) => q.classList.toggle('on', q.id === 'tab-' + b.dataset.tab));
-    if (b.dataset.tab === 'run') drawRun(); else draw();
+    if (b.dataset.tab === 'run') drawRun();
+    else if (b.dataset.tab === 'log') $('log').scrollTop = $('log').scrollHeight;      // its last lines
+    else draw();
   };
 });
 $('explode').oninput = () => micro.setOptions({ explode: +$('explode').value });

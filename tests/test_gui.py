@@ -438,6 +438,18 @@ def test_run_before_its_first_step(tmp_path):
     assert p.run_state()["age"] == pytest.approx(120, abs=30)
 
 
+def test_log_of_a_run_folder(tmp_path):
+    """The log of a run folder begins with a whole line, and a folder without one, as that of a run started elsewhere,
+    has none."""
+    (tmp_path / "config.json").write_text(json.dumps(dataclasses.asdict(DesignConfig(layers_um=(0.25, 0.25), grid=32))))
+    p = Project()
+    p.open(tmp_path)
+    assert p.run_state()["log"] is None
+    (tmp_path / "run.log").write_bytes("".join(f'{{"step": {k}, "J": 0.5}}\n' for k in range(400)).encode())
+    log = p.run_state()["log"]
+    assert log.startswith('{"step": ') and log.endswith('{"step": 399, "J": 0.5}\n') and len(log) < 3000
+
+
 def test_run_followed_by_its_rows(tmp_path):
     """A copy of the files of a run that brings no new step, as a mirror of a folder makes, leaves the time of the last
     step and the version: a run that has stopped is not followed for ever, and the same step is not shown again."""

@@ -688,11 +688,14 @@ class Project:
             if self.log is not None and self.proc.poll() is not None:     # it has ended: its folder is let go
                 self.log.close()
                 self.log = None
-            tail = ""
+            tail = None                                 # the log of a run started from the page, from a whole line
             if self.run_dir is not None and (self.run_dir / "run.log").exists():
                 with open(self.run_dir / "run.log", "rb") as fh:
-                    fh.seek(max(0, os.path.getsize(self.run_dir / "run.log") - 3000))
+                    start = max(0, os.path.getsize(self.run_dir / "run.log") - 3000)
+                    fh.seek(start)
                     tail = fh.read().decode("utf8", "replace")
+                if start:
+                    tail = tail.partition("\n")[2]
             age = None                                  # seconds since the run wrote a new step: a run elsewhere is alive
             if self.written is not None:
                 age = time.time() - self.written

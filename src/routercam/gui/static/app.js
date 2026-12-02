@@ -850,7 +850,7 @@ $('focus').onchange = async () => {
 };
 $('device').onchange = async () => {
   S.device = $('device').value;
-  await select(S.sel.x, S.sel.y, true);
+  if (await select(S.sel.x, S.sel.y)) microVp.view('fit');          // seen from where the view was turned
 };
 $('pupilColor').onchange = drawPupil;
 $('pupilCanvas').onclick = (e) => { if (S.pupilHit) selectWave(S.pupilHit(e)); };

@@ -27,8 +27,8 @@
         min="0.005" max="0.5" step="0.005"></label>
       <select id="compute" title="Compute: where the solver runs, cpu or cuda"></select>
       <button id="btnSolve" class="primary" title="Coupled-wave solution at the selected sensor point">Solve</button>
-      <label class="check" title="Solve at the selected point after each step of the design run, also of a run followed
-from its folder"><input id="autoSolve" type="checkbox"> after each step</label>
+      <label class="check" title="Solve at the selected point after each step of the design run,
+also of a run followed from its folder"><input id="autoSolve" type="checkbox"> after each step</label>
     </div><div class="caption">Simulation</div></div>
   <div class="group"><div class="buttons">
       <button id="btnRun" title="Start or resume a design run">Start</button>
@@ -169,8 +169,8 @@ Every plane wave lights the whole unit cell: the lines give directions, not the 
   <p class="note">An existing run in the folder is resumed. The lens of the project is used, at its focus, and the distance
     from the router to the photodiodes set in Pixel; with a learning rate above zero the run changes the lens step by
     step, and the views follow.</p>
-  <menu><button type="button" id="demoPreset" title="Four layers, 32 x 32 grid, synthetic scenes: 10 to 20 seconds per step
-on one CPU thread">Small demo</button><button type="button" value="cancel">Cancel</button>
+  <menu><button type="button" id="demoPreset" title="Four layers, 32 x 32 grid, synthetic scenes:
+10 to 20 seconds per step on one CPU thread">Small demo</button><button type="button" value="cancel">Cancel</button>
     <button value="ok" class="primary">Start</button></menu></form></dialog>
 
 <script type="module" src="app.js" onerror="const s = document.getElementById('statusText');

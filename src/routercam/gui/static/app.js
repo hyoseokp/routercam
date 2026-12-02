@@ -11,7 +11,10 @@ const LENS_VARIABLES = ['curvature', 'thickness', 'conic', 'aspheres'];     // o
 const DEVICE = { router: 'Router pixel', router_cf: 'Router on color filters', cfa: 'Color-filter pixel' };
 const DASH = { router: [5, 3], router_cf: [8, 2, 2, 2], cfa: [2, 2] };      // of a device that is not the one shown
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const timeText = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min` : `${Math.max(1, Math.round(s / 60))} min`);
+const timeText = (s) => {                      // whole minutes, at least one, then hours and minutes
+  const m = Math.max(1, Math.round(s / 60));
+  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+};
 const clockText = (t) => {                     // clock time of the moment t (ms), with the date when it is not today
   const d = new Date(t), two = (v) => String(v).padStart(2, '0'), hm = `${two(d.getHours())}:${two(d.getMinutes())}`;
   return d.toDateString() === new Date().toDateString() ? hm : `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${hm}`;

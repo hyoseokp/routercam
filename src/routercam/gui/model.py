@@ -245,15 +245,18 @@ class Project:
                     self.configure(cfg, left=left)
                     self.refresh()
                 return
-            with np.load(path) as z:
-                key = "mask" if "mask" in z.files else "theta"
-                if key not in z.files:
-                    raise ValueError(f"{path} holds neither mask nor theta")
-                arr = z[key]
-                a = z["a"] if "a" in z.files else None
-                beta = float(z["beta"]) if "beta" in z.files else None
-                focus = float(z["focus"]) if "focus" in z.files else 0.0
-                gap = float(z["gap"]) if "gap" in z.files else None
+            try:
+                with np.load(path) as z:
+                    key = "mask" if "mask" in z.files else "theta"
+                    if key not in z.files:
+                        raise ValueError(f"{path} holds neither mask nor theta")
+                    arr = z[key]
+                    a = z["a"] if "a" in z.files else None
+                    beta = float(z["beta"]) if "beta" in z.files else None
+                    focus = float(z["focus"]) if "focus" in z.files else 0.0
+                    gap = float(z["gap"]) if "gap" in z.files else None
+            except (EOFError, zipfile.BadZipFile) as ex:        # empty, or cut as by a run that writes it
+                raise ValueError(f"{path} is not a whole design file") from ex
             L = arr.shape[0]
             if layers_um and len(layers_um) != L:
                 raise ValueError(f"{path} has {L} layers, {len(layers_um)} thicknesses were given")

@@ -145,10 +145,9 @@ export class MacroView {
   // The selected sensor point with its label.
   setSelection(x, y, text) {
     dispose(this.mark);
-    const h = this.geo.sensor.half;
-    const dot = new THREE.Mesh(new THREE.SphereGeometry(0.018 * h, 16, 12), new THREE.MeshBasicMaterial({ color: 0xe53935 }));
-    dot.position.copy(P(x, y, 0));
-    const l = 0.07 * h, z = -0.006 * h;
+    const h = this.geo.sensor.half, l = 0.07 * h, z = -0.006 * h;
+    const dot = new THREE.Points(new THREE.BufferGeometry().setFromPoints([P(x, y, z)]),   // of the same size at any zoom
+      new THREE.PointsMaterial({ color: 0xe53935, size: 7, sizeAttenuation: false }));
     this.mark.add(dot, line([P(x - l, y, z), P(x + l, y, z)], 0xe53935), line([P(x, y - l, z), P(x, y + l, z)], 0xe53935));
     const t = tag(text);
     t.position.copy(P(x, y + 0.12 * h, 0));

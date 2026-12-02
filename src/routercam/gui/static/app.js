@@ -459,8 +459,8 @@ function drawRun() {
   PL.lines($('runA'), [...Array(L)].map((_, l) => ({ x, y: rows.map((r) => (r.a ? r.a[l] : null)),
     color: PL.css(ramp(l / Math.max(1, L - 1), [[0.1, 0.25, 0.55], [0.55, 0.75, 0.9]])) })),
   { xlabel: 'step', ylabel: 'shift coefficient a (um)', empty, title: 'layers, top (dark) to bottom' });
-  PL.lines($('runBeta'), [{ x, y: rows.map((r) => r.beta), color: '#6a3d9a', label: 'beta' },
-    { x, y: rows.map((r) => r.s), color: '#8a8f96', label: 'seconds per step' }], { xlabel: 'step', empty, ymin: 0 });
+  PL.lines($('runBeta'), [{ x, y: rows.map((r) => r.beta), color: '#6a3d9a' }], { xlabel: 'step', ylabel: 'beta', empty,
+    ymin: 0 });                                       // alone: the seconds per step are listed under Design run
   if (!moved.length && (focused.length || gapped.length)) {           // the heights that the run moves
     PL.lines($('runLens'), [focused.length ? { x: focused.map((r) => r.step), y: focused.map((r) => r.focus_um),
       color: '#1f6fb2', label: 'lens focus above the router' } : null, gapped.length ? { x: gapped.map((r) => r.step),

@@ -372,7 +372,7 @@ def test_start_in_the_folder_of_another_run(tmp_path, idle_runs):
     run, cfg = tmp_path / "run", DesignConfig(layers_um=(0.25,) * 3, grid=32)
     run.mkdir()
     np.savez(run / "theta.npz", theta=np.full((3, 32, 32), 0.5, np.float32), a=[1.0, 0.8, 0.6], step=4, beta=8.0)
-    with pytest.raises(ValueError, match="3 layers on a grid of 32"):
+    with pytest.raises(ValueError, match="3 layers on a pattern grid of 32"):
         p.start_run(run, dict(layers_um=[0.25, 0.25], grid=32), synthetic=True)
     (run / "config.json").write_text(json.dumps(dict(dataclasses.asdict(cfg), field_order="cycle")))
     with pytest.raises(ValueError, match="another version"):

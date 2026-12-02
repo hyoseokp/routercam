@@ -762,8 +762,8 @@ class Project:
                 with np.load(out / "theta.npz") as z:
                     shape = z["theta"].shape
                 if shape != (len(cfg.layers_um), cfg.grid, cfg.grid):
-                    raise ValueError(f"{out} holds a run of {shape[0]} layers on a grid of {shape[-1]}: choose another "
-                                     "output folder")
+                    raise ValueError(f"{out} holds a run of {shape[0]} layers on a pattern grid of {shape[-1]}: choose "
+                                     "another output folder")
             out.mkdir(parents=True, exist_ok=True)
             d = dict(config)
             if synthetic:

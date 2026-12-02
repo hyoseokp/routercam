@@ -537,6 +537,8 @@ function tree() {
   part('stop', 'aperture stop', `r ${S.geo.stop.radius.toFixed(3)} mm`);
   part('sensor', 'sensor', `${S.geo.sensor.width.toFixed(2)} x ${S.geo.sensor.height.toFixed(2)} mm`);
   part('field points', 'field points of the design', `${S.state.pool.length}`);
+  if (S.rows.some((r) => r.fields)) node(t, 'field points of the last design step', { sw: '#ffb300' });   // the rings
+  if (Object.keys(S.sols).length) node(t, 'solved points', { sw: '#1f6fb2' });                            // on the sensor
   part('rays', 'rays to the selected point', '', 'The chief ray and rays through two rings of the stop, traced to the '
     + 'selected point at the selected wavelength');
   part('axis', 'optical axis');
@@ -722,6 +724,7 @@ async function poll() {
     showLog(r.log);
     if (grew || was !== r.running || wasFollowed !== S.followed) {
       drawRun();
+      tree();                                           // with the rings of the last step
       props();
       drawRings();
     }

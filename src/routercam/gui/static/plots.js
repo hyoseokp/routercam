@@ -109,7 +109,7 @@ export function lines(canvas, series, o = {}) {
   const f = frame(g, w, h, opt);
   g.save();
   g.beginPath();
-  g.rect(f.x0, f.y1, f.x1 - f.x0, f.y0 - f.y1);
+  g.rect(f.x0 - 3, f.y1 - 3, f.x1 - f.x0 + 6, f.y0 - f.y1 + 6);         // whole dots on the edges of the frame
   g.clip();
   if (o.zero !== undefined) {
     g.strokeStyle = '#9aa4ae';

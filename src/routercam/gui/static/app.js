@@ -712,7 +712,8 @@ async function poll() {
       : r.dir ? (r.stopped ? `stopped at step ${done} of ${r.steps}` : r.exit ? `stopped (exit ${r.exit})`
         : `step ${done} of ${r.steps}`) : 'no run';
     badge.className = 'badge' + (live ? ' running' : r.exit && !r.stopped ? ' failed' : '');
-    $('statusRight').textContent = live ? `design run: step ${done} of ${r.steps}${rest}` : '';
+    $('statusRight').textContent = live ? `design run: step ${done} of ${r.steps} (${Math.round(100 * done / r.steps)} %)`
+      + rest : '';
     $('btnStop').disabled = !r.running;
     $('btnRun').disabled = r.running;
     showLog(r.log);

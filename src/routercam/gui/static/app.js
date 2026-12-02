@@ -82,6 +82,13 @@ function showLens(fit) {
   const box = macro.setGeometry(S.geo, S.state.pool.map(sensorXY));
   if (fit) macroVp.fit(box, macroVp.views.iso);
   for (const [name, on] of Object.entries(S.hidden)) macro.setVisible(name, !on);
+  drawRings();
+}
+
+// The field points of the last design step as rings on the sensor, none without a step.
+function drawRings() {
+  const last = S.rows.filter((r) => !r.skipped).pop();
+  macro.setActive(last && last.fields ? last.fields.map(sensorXY) : []);
 }
 
 async function reload(fit = true) {
@@ -608,7 +615,7 @@ async function poll() {
     if (grew || was !== r.running || wasFollowed !== S.followed) {
       drawRun();
       props();
-      if (last && last.fields) macro.setActive(last.fields.map(sensorXY));
+      drawRings();
     }
     if (r.version !== S.version) {
       S.version = r.version;

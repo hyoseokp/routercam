@@ -72,6 +72,9 @@ function solution(device = S.device) {
   return s && s.x === S.sel.x && s.y === S.sel.y ? s : null;
 }
 
+// The design step of a solution when the run has moved past it, as words to add to its title.
+const stepOf = (s) => (s.step !== null && S.patterns && S.patterns.step !== s.step ? `, design step ${s.step + 1}` : '');
+
 // The pupil that the views show: that of the solution if there is one (its grid may differ), else that of the field.
 function pupilField() {
   const s = solution();
@@ -236,7 +239,7 @@ async function solve() {
   }
   S.solving = true;
   $('btnSolve').textContent = 'Cancel';
-  const device = S.device, { x, y } = S.sel;
+  const device = S.device, { x, y } = S.sel, sols = S.sols;
   status(`solving: ${DEVICE[device].toLowerCase()} at ${xyText(x, y)} mm`);
   progress(0);
   try {
@@ -253,6 +256,10 @@ async function solve() {
       } else await sleep(250);
     }
     const maps = await Promise.all(S.state.wavelengths.map((_, j) => api('map', { id, j, n: -1 })));
+    if (S.sols !== sols) {                            // the pixel, the optics or the focus has changed meanwhile
+      status('solve dropped: the project changed');
+      return;
+    }
     S.sols[device] = { ...res, id, maps: maps.map((m) => ({ data: floats(m.data), max: m.max })) };
     S.wave = -1;
     status(`solved: ${res.n} plane waves x ${S.state.wavelengths.length} wavelengths, ${2 * res.orders + 1} x `
@@ -347,7 +354,7 @@ function drawSpectrum() {
     series.push({ x: [], y: [], color: '#6b7682', dash: DASH[d], label: DEVICE[d].toLowerCase() });
   }
   PL.lines($('spectrumCanvas'), series, { xlabel: 'wavelength (nm)', ylabel: 'electrons per photon on the unit cell', ymin: 0,
-    title: s ? `photodiode response at ${xyText(S.sel.x, S.sel.y)} mm (${s.photodiode} model)` : '',
+    title: s ? `photodiode response at ${xyText(S.sel.x, S.sel.y)} mm (${s.photodiode} model)${stepOf(s)}` : '',
     empty: 'Solve to see the spectral response of the four photodiodes' });
   PL.lines($('filterCanvas'), ['R', 'G', 'B'].map((name, c) => ({ x, y: S.state.filters[c], label: name, marker: true,
     color: [SITE_COLOR[0], SITE_COLOR[1], SITE_COLOR[3]][c] })), { xlabel: 'wavelength (nm)', ylabel: 'transmission',
@@ -569,7 +576,7 @@ function props() {
   }
   if (s) {
     const p4 = [0, 1, 2, 3].map((b) => s.H0[b][S.j] / s.illumination);
-    html += rowsOf(`Solution at ${wl()} nm`, [['model', s.photodiode], ['orders', `${2 * s.orders + 1} x ${2 * s.orders + 1}`],
+    html += rowsOf(`Solution at ${wl()} nm${stepOf(s)}`, [['model', s.photodiode], ['orders', `${2 * s.orders + 1} x ${2 * s.orders + 1}`],
       ['plane waves', `${s.n} (grid ${s.ds})`], ...S.state.sites.map((n, b) => [`share on ${n}`, p4[b].toFixed(3)]),
       ['counted in total', p4.reduce((a, b) => a + b, 0).toFixed(3)], ['electrons per counted photon', s.qe[S.j].toFixed(3)],
       s.step !== null ? ['design step', s.step + 1] : null]);

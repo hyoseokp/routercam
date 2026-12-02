@@ -12,6 +12,10 @@ const DEVICE = { router: 'Router pixel', router_cf: 'Router on color filters', c
 const DASH = { router: [5, 3], router_cf: [8, 2, 2, 2], cfa: [2, 2] };      // of a device that is not the one shown
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const timeText = (s) => (s >= 3600 ? `${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min` : `${Math.max(1, Math.round(s / 60))} min`);
+const clockText = (t) => {                     // clock time of the moment t (ms), with the date when it is not today
+  const d = new Date(t), two = (v) => String(v).padStart(2, '0'), hm = `${two(d.getHours())}:${two(d.getMinutes())}`;
+  return d.toDateString() === new Date().toDateString() ? hm : `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${hm}`;
+};
 const floats = (b64) => new Float32Array(bytes(b64).buffer);
 const rad = Math.PI / 180;
 
@@ -533,8 +537,9 @@ function props() {
   }
   const last = S.rows.filter((r) => !r.skipped).pop();
   if (S.runDir) {
-    const state = S.running ? 'running' : S.followed
-      ? `running elsewhere (folder written ${Math.round(S.progress.age)} s ago)` : 'not running';
+    const at = S.progress && S.progress.written !== null ? `, last written ${clockText(S.progress.written)}` : '';
+    const state = S.running ? 'running' : S.followed ? `running elsewhere${at}`
+      : last && last.step + 1 >= c.steps ? 'finished' : `not running${at}`;
     html += rowsOf('Design run', [['folder', S.runDir], ['state', state],
       S.progress && S.progress.left ? ['time left', S.progress.left] : null,
       ['step', last ? `${last.step + 1} of ${c.steps}` : 'none yet'], last ? ['J', last.J.toFixed(3) + ' dB'] : null,
@@ -557,7 +562,7 @@ async function poll() {
       S.rows = [];
       return poll();
     }
-    const grew = r.rows.length > 0, was = S.running;
+    const grew = r.rows.length > 0, was = S.running, wasFollowed = S.followed;
     S.rows.push(...r.rows);
     S.running = r.running;
     const badge = $('runBadge');
@@ -567,7 +572,7 @@ async function poll() {
     S.followed = !r.running && !!r.dir && r.age !== null && r.age < Math.max(600, 3 * (r.per_step || 0)) && done < r.steps;
     const live = r.running || S.followed;
     const left = live && r.per_step ? `, ${timeText((r.steps - done) * r.per_step)} left` : '';
-    S.progress = { left: left.slice(2), age: r.age };
+    S.progress = { left: left.slice(2), written: r.age === null ? null : Date.now() - 1000 * r.age };
     badge.textContent = live ? `${r.running ? 'running' : 'following'}, step ${done} of ${r.steps} `
       + `(${Math.round(100 * done / r.steps)} %)${left}`
       : r.dir ? (r.exit ? `stopped (exit ${r.exit})` : `step ${done} of ${r.steps}`) : 'no run';
@@ -576,7 +581,7 @@ async function poll() {
     $('btnStop').disabled = !r.running;
     $('btnRun').disabled = r.running;
     $('log').textContent = r.log;
-    if (grew || was !== r.running || S.followed) {
+    if (grew || was !== r.running || wasFollowed !== S.followed) {
       drawRun();
       props();
       if (last && last.fields) macro.setActive(last.fields.map(sensorXY));

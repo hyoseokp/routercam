@@ -321,6 +321,17 @@ def test_settings_of_a_run_that_change(tmp_path):
     assert Project().config_version > st["config_version"]
 
 
+def test_run_before_its_first_step(tmp_path):
+    """A run folder with its settings and no step yet, as a run elsewhere has it during its first step, is as old as its
+    settings."""
+    (tmp_path / "config.json").write_text(json.dumps(dataclasses.asdict(DesignConfig(layers_um=(0.25, 0.25), grid=32))))
+    started = time.time_ns() - 120 * 10 ** 9
+    os.utime(tmp_path / "config.json", ns=(started, started))
+    p = Project()
+    p.open(tmp_path)
+    assert p.run_state()["age"] == pytest.approx(120, abs=30)
+
+
 def test_run_followed_by_its_rows(tmp_path):
     """A copy of the files of a run that brings no new step, as a mirror of a folder makes, leaves the time of the last
     step and the version: a run that has stopped is not followed for ever, and the same step is not shown again."""

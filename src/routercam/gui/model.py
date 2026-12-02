@@ -676,7 +676,8 @@ class Project:
 
     def run_state(self, since=0):
         """The rows of history.json from index `since`, the state of the run started from the interface, the seconds
-        since the history brought new rows (age) and the mean seconds of the last steps (per_step)."""
+        since the history brought new rows or, before the first step, since the settings were written (age), and the mean
+        seconds of the last steps (per_step)."""
         with self.lock:
             self.refresh()
             running = self.proc is not None and self.proc.poll() is None
@@ -688,6 +689,8 @@ class Project:
             age = None                                  # seconds since the run wrote a new step: a run elsewhere is alive
             if self.written is not None:
                 age = time.time() - self.written
+            elif self.run_dir is not None and (self.run_dir / "config.json").exists():    # or began its first step
+                age = time.time() - (self.run_dir / "config.json").stat().st_mtime
             took = [r["s"] for r in self.hist[-10:] if "s" in r]
             return dict(dir=str(self.run_dir) if self.run_dir else None, running=running, n=len(self.hist), age=age,
                         per_step=sum(took) / len(took) if took else None,

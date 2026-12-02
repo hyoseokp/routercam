@@ -134,20 +134,24 @@ async function reload(fit = true) {
   return ok;
 }
 
-// Select the sensor point (x, y) mm; false when it failed, with the error in the status line.
+// Select the sensor point (x, y) mm; false when it failed, with the error in the status line.  The status line tells the
+// selection, unless a solve is running.
 async function select(x, y, fit = false) {
+  if (!S.solving) status(`selecting ${x.toFixed(2)}, ${y.toFixed(2)} mm`);
   try {
     const q = { x, y };
     const [field, rays, stack] = await Promise.all([api('field', q), api('rays', { ...q, wl: wl() }),
       api('stack', { ...q, device: S.device })]);
     Object.assign(S, { sel: { x, y }, field, stack, wave: -1 });
-    macro.setSelection(x, y, `${x.toFixed(2)}, ${y.toFixed(2)} mm, chief ray ${field.cra.toFixed(1)} deg`);
+    const label = `${x.toFixed(2)}, ${y.toFixed(2)} mm, chief ray ${field.cra.toFixed(1)} deg`;
+    macro.setSelection(x, y, label);
     macro.setRays(rays, color3());
     const box = micro.setStack(stack);
     if (fit) microVp.fit(box, microVp.views.iso);
     $('microTitle').textContent = `${DEVICE[S.device]} at ${x.toFixed(2)}, ${y.toFixed(2)} mm`;
     showLight();
     draw();
+    if (!S.solving) status(`selected ${label}`);
     return true;
   } catch (e) {
     fail(e);
@@ -606,6 +610,9 @@ async function poll() {
     const grew = r.rows.length > 0, was = S.running, wasFollowed = S.followed;
     S.rows.push(...r.rows);
     S.running = r.running;
+    if (was && !r.running && r.exit !== null && !r.stopped) {      // the run of the page has ended by itself
+      status(r.exit ? `design run ended (exit ${r.exit})` : 'design run finished');
+    }
     const badge = $('runBadge');
     const last = S.rows.filter((q) => !q.skipped).pop();
     const done = last ? last.step + 1 : 0;
@@ -669,7 +676,7 @@ $('btnOpen').onclick = () => dialog('dlgOpen', (e) => { e.path.value = S.runDir 
 $('btnOptics').onclick = () => dialog('dlgOptics', (e) => { e.half.value = S.state.half; }, async (e) => {
   const lens = e.kind.value === 'file' ? e.lens.value.trim() : e.kind.value;
   await api('optics', { lens, half: e.kind.value === 'file' || !lens ? e.half.value : '' }, true);
-  await reload();
+  if (await reload()) status(`optics: ${S.state.lens || 'ideal pupil'}, half diagonal ${S.state.half} mm`);
 });
 
 $('btnPixel').onclick = () => dialog('dlgPixel', (e) => {
@@ -688,7 +695,7 @@ $('btnPixel').onclick = () => dialog('dlgPixel', (e) => {
     photodiode: e.photodiode.value }, true);
   await api('pixel', { cfa: true, fields: { ...both, ml_height_um: +e.cfa_ml_height_um.value, cf_um: +e.cfa_cf_um.value,
     grid_width_um: +e.cfa_grid_width_um.value } }, true);
-  await reload(false);
+  if (await reload(false)) status('pixel changed');
 });
 
 $('btnRun').onclick = () => dialog('dlgRun', (e) => {
@@ -721,6 +728,7 @@ $('btnRun').onclick = () => dialog('dlgRun', (e) => {
   await api('start', { out: e.out.value.trim(), config, init: +e.init.value, device: e.device.value.trim() || 'cpu',
     threads: +e.threads.value, synthetic: e.synthetic.checked, on_filters: e.design.value === 'router_cf' }, true);
   S.rows = [];
+  S.running = true;                                   // until the state of the run says otherwise
   const ok = await reload();
   document.querySelector('#tabs [data-tab=run]').click();
   if (ok) status('design run started');

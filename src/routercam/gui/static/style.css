@@ -104,6 +104,7 @@ figcaption { color: var(--dim); font-size: 11px; white-space: pre-line; }
 #status { flex: none; display: flex; gap: 12px; align-items: center; padding: 2px 8px; border-top: 1px solid var(--line);
   background: #e9ecef; color: #3b4651; }
 #status #statusRight { margin-left: auto; }
+#statusText.error { color: #b3261e; }
 #progress { width: 140px; height: 8px; border: 1px solid var(--line); background: #fff; display: none; }
 #progress i { display: block; height: 100%; width: 0; background: var(--accent); }
 

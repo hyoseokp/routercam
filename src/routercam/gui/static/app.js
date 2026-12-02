@@ -32,8 +32,15 @@ async function api(name, params, post = false) {
   return j;
 }
 
-function status(text) { $('statusText').textContent = text; }
-function fail(e) { status('error: ' + e.message); console.error(e); }
+function status(text) {
+  $('statusText').textContent = text;
+  $('statusText').classList.remove('error');
+}
+function fail(e) {
+  status('error: ' + e.message);
+  $('statusText').classList.add('error');
+  console.error(e);
+}
 function progress(p) {
   $('progress').style.display = p === null ? 'none' : 'inline-block';
   $('progress').firstElementChild.style.width = `${100 * (p || 0)}%`;

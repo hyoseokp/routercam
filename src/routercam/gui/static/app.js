@@ -128,11 +128,13 @@ async function reload(fit = true) {
   });
   const lim = S.state.half;
   if (Math.hypot(S.sel.x, S.sel.y) > lim) S.sel = { x: 0, y: 0 };
-  await select(S.sel.x, S.sel.y, fit);
+  const ok = await select(S.sel.x, S.sel.y, fit);
   await loadPatterns();
   drawRun();
+  return ok;
 }
 
+// Select the sensor point (x, y) mm; false when it failed, with the error in the status line.
 async function select(x, y, fit = false) {
   try {
     const q = { x, y };
@@ -146,7 +148,11 @@ async function select(x, y, fit = false) {
     $('microTitle').textContent = `${DEVICE[S.device]} at ${x.toFixed(2)}, ${y.toFixed(2)} mm`;
     showLight();
     draw();
-  } catch (e) { fail(e); }
+    return true;
+  } catch (e) {
+    fail(e);
+    return false;
+  }
 }
 
 async function refreshStack() {
@@ -657,8 +663,7 @@ function dialog(id, fill, done) {
 $('btnOpen').onclick = () => dialog('dlgOpen', (e) => { e.path.value = S.runDir || ''; }, async (e) => {
   await api('open', { path: e.path.value.trim(), layers: e.layers.value.trim() }, true);
   S.rows = [];
-  await reload();
-  status(`opened ${e.path.value}`);
+  if (await reload()) status(`opened ${e.path.value}`);
 });
 
 $('btnOptics').onclick = () => dialog('dlgOptics', (e) => { e.half.value = S.state.half; }, async (e) => {
@@ -716,9 +721,9 @@ $('btnRun').onclick = () => dialog('dlgRun', (e) => {
   await api('start', { out: e.out.value.trim(), config, init: +e.init.value, device: e.device.value.trim() || 'cpu',
     threads: +e.threads.value, synthetic: e.synthetic.checked, on_filters: e.design.value === 'router_cf' }, true);
   S.rows = [];
-  await reload();
+  const ok = await reload();
   document.querySelector('#tabs [data-tab=run]').click();
-  status('design run started');
+  if (ok) status('design run started');
 });
 
 $('demoPreset').onclick = () => {
@@ -741,8 +746,7 @@ $('focus').onchange = async () => {
     S.geo = await api('lens');
     S.sols = {};                                          // the solutions were those of the other focus
     showLens(false);
-    await select(S.sel.x, S.sel.y);
-    status(`focused at ${distanceText(S.state.focus)}`);
+    if (await select(S.sel.x, S.sel.y)) status(`focused at ${distanceText(S.state.focus)}`);
   } catch (e) {
     fail(e);
     $('focus').value = S.state.focus ? 1000 / S.state.focus : 0;
@@ -783,4 +787,7 @@ window.addEventListener('resize', () => { if (S.state) { draw(); drawRun(); } })
 
 const pollLoop = () => poll().finally(() => setTimeout(pollLoop, 1500));          // the next poll when this one is done
 
-reload().then(() => { status('ready'); pollLoop(); }).catch(fail);
+reload().then((ok) => {
+  if (ok) status('ready');
+  pollLoop();
+}).catch(fail);

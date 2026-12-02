@@ -785,6 +785,7 @@ $('btnPixel').onclick = () => dialog('dlgPixel', (e) => {
   const p = S.state.pixel, c = S.state.cfa_pixel;
   e.photodiode.value = S.state.photodiode;
   for (const k of ['dti_depth_um', 'dti_width_um', 'si_depth_um', 'spacer_um']) e[k].value = p[k];
+  e.spacer_um.labels[0].firstChild.textContent = p.filters ? 'SiO2 under the filters (um)' : 'Router to photodiodes (um)';
   e.arc.checked = !!p.arc;
   e.microlens.checked = p.microlens;
   e.cfa_ml_height_um.value = c.ml_height_um;

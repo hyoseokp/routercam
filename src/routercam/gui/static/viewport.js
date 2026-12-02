@@ -32,7 +32,6 @@ export class Viewport {
     this.unit = unit;
     this.views = views;
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-    this.renderer.setPixelRatio(window.devicePixelRatio);
     this.renderer.localClippingEnabled = true;
     this.renderer.autoClear = false;
     el.prepend(this.renderer.domElement);
@@ -80,6 +79,7 @@ export class Viewport {
   resize() {
     const w = this.el.clientWidth, h = this.el.clientHeight;
     if (!w || !h) return;
+    this.renderer.setPixelRatio(window.devicePixelRatio);       // that of the browser zoom too
     this.renderer.setSize(w, h);
     this.labels.setSize(w, h);
     const a = w / h;

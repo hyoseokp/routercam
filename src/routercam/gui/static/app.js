@@ -563,13 +563,15 @@ function props() {
   const last = S.rows.filter((r) => !r.skipped).pop();
   if (S.runDir) {
     const at = S.progress && S.progress.written !== null ? `, last written ${clockText(S.progress.written)}` : '';
+    const t = c.layers_um.map((v) => +v.toFixed(3));
     const state = S.running ? 'running' : S.followed ? `running elsewhere${at}`
       : last && last.step + 1 >= c.steps ? 'finished' : `not running${at}`;
     html += rowsOf('Design run', [['folder', S.runDir], ['state', state],
       S.progress && S.progress.left ? ['time left', S.progress.left] : null,
       ['step', last ? `${last.step + 1} of ${c.steps}` : 'none yet'], last ? ['J', last.J.toFixed(3) + ' dB'] : null,
       last ? ['beta', last.beta.toFixed(0)] : null, last && last.s ? ['seconds per step', last.s] : null,
-      ['layers', `${S.state.layers} x ${c.layers_um[0]} um`], ['orders, pupil grid', `${c.orders}, ${c.ds}`]]);
+      ['layers', t.every((v) => v === t[0]) ? `${t.length} x ${t[0]} um` : `${t.join(', ')} um`],
+      ['orders, pupil grid', `${c.orders}, ${c.ds}`]]);
   }
   p.innerHTML = html;
 }
@@ -717,7 +719,7 @@ $('btnRun').onclick = () => dialog('dlgRun', (e) => {
   S.demo = false;
   e.out.value = S.runDir || '';
   e.nlayers.value = c.layers_um.length;
-  e.thick.value = c.layers_um[0];
+  e.thick.value = +c.layers_um[0].toFixed(3);
   for (const k of ['grid', 'orders', 'ds', 'steps', 'pool', 'design_crops', 'filters']) e[k].value = c[k];
   e.design.value = S.device === 'router_cf' || S.state.pixel.filters ? 'router_cf' : 'router';
   e.photodiode.value = c.photodiode === 'dti' || (c.photodiode === 'plane' && e.design.value === 'router_cf') ? 'column'
@@ -736,10 +738,12 @@ $('btnRun').onclick = () => dialog('dlgRun', (e) => {
   try { noise = JSON.parse(e.noise.value.trim() || '{}'); } catch (err) {
     throw new Error('sensor noise: not JSON, e.g. ' + e.noise.placeholder);
   }
-  const config = { ...(S.demo ? {} : S.state.config), layers_um: Array(+e.nlayers.value).fill(+e.thick.value),
-    grid: +e.grid.value, orders: +e.orders.value, ds: +e.ds.value, steps: +e.steps.value, pool: +e.pool.value, photodiode: e.photodiode.value,
-    cfa_model: e.cfa_model.value, pixel: {}, design_crops: pathOf(e.design_crops.value), filters: pathOf(e.filters.value),
-    noise, lens_lr: e.lensRun.disabled ? 0 : +e.lens_lr.value,
+  const c = S.state.config, n = +e.nlayers.value, t = +e.thick.value;
+  const layers = n === c.layers_um.length && t === +c.layers_um[0].toFixed(3) ? c.layers_um : Array(n).fill(t);  // as filled
+  const config = { ...(S.demo ? {} : c), layers_um: layers, grid: +e.grid.value, orders: +e.orders.value, ds: +e.ds.value,
+    steps: +e.steps.value, pool: +e.pool.value, photodiode: e.photodiode.value, cfa_model: e.cfa_model.value, pixel: {},
+    design_crops: pathOf(e.design_crops.value), filters: pathOf(e.filters.value), noise,
+    lens_lr: e.lensRun.disabled ? 0 : +e.lens_lr.value,
     lens_variables: LENS_VARIABLES.filter((k) => e['lens_' + k].checked) };
   await api('start', { out: pathOf(e.out.value), config, init: +e.init.value, device: e.device.value.trim() || 'cpu',
     threads: +e.threads.value, synthetic: e.synthetic.checked, on_filters: e.design.value === 'router_cf' }, true);

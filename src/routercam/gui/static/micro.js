@@ -308,10 +308,10 @@ export class MicroView {
       new THREE.LineDashedMaterial({ color: 0x101418, dashSize: 0.06, gapSize: 0.04 }));
     inside.computeLineDistances();
     this.beam.add(inside);
-    if (wave >= 0 && wave < field.n) {
+    if (wave >= 0 && wave < field.n) {                     // in magenta, a color that no wavelength is drawn in
       const pts = seg(dir(field.sx[wave], field.sy[wave]));
-      const sel = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xe53935 }));
-      const head = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 8), new THREE.MeshBasicMaterial({ color: 0xe53935 }));
+      const sel = new THREE.Line(new THREE.BufferGeometry().setFromPoints(pts), new THREE.LineBasicMaterial({ color: 0xcc00cc }));
+      const head = new THREE.Mesh(new THREE.SphereGeometry(0.03, 12, 8), new THREE.MeshBasicMaterial({ color: 0xcc00cc }));
       head.position.copy(pts[1]);
       this.beam.add(sel, head);
     }

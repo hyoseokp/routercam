@@ -168,7 +168,7 @@ export function pupil(canvas, field, colors, selected = -1, note = '') {
   g.beginPath(); g.moveTo(f.X(cx) - 5, f.Y(cy)); g.lineTo(f.X(cx) + 5, f.Y(cy));
   g.moveTo(f.X(cx), f.Y(cy) - 5); g.lineTo(f.X(cx), f.Y(cy) + 5); g.stroke();
   if (selected >= 0 && selected < field.n) {
-    g.strokeStyle = '#e53935';
+    g.strokeStyle = '#cc00cc';                                       // as the plane wave in the pixel view
     g.lineWidth = 2;
     g.strokeRect(f.X(field.sx[selected]) - c - 1, f.Y(field.sy[selected]) - c - 1, 2 * c + 2, 2 * c + 2);
   }

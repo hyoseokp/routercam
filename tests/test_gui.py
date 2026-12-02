@@ -303,6 +303,9 @@ def test_run_started_from_the_page(tmp_path, idle_runs):
     p.stop_run()
     st = p.run_state()
     assert not st["running"] and st["exit"] not in (None, 0) and st["stopped"]
+    p.open(tmp_path / "b")                                    # its end is not told with another folder open
+    st = p.run_state()
+    assert st["exit"] is None and not st["stopped"]
     p.start_run(tmp_path / "c", cfg, synthetic=True)
     idle_runs[-1].kill()
     idle_runs[-1].wait()

@@ -699,9 +699,6 @@ async function poll() {
     const grew = r.rows.length > 0, was = S.running, wasFollowed = S.followed;
     S.rows.push(...r.rows);
     S.running = r.running;
-    if (was && !r.running && r.exit !== null && !r.stopped) {      // the run of the page has ended by itself
-      status(r.exit ? `design run ended (exit ${r.exit})` : 'design run finished');
-    }
     const badge = $('runBadge');
     const last = S.rows.filter((q) => !q.skipped).pop();
     const done = last ? last.step + 1 : 0;
@@ -741,6 +738,9 @@ async function poll() {
       props();                                          // the pixel of this step
       const s = solution();                             // after each step: a solution of the step at the selected point
       if ($('autoSolve').checked && !S.solving && S.patterns.step !== null && (!s || s.step !== S.patterns.step)) solve();
+    }
+    if (was && !r.running && r.exit !== null && !r.stopped) {      // the run of the page has ended by itself: told after
+      status(r.exit ? `design run ended (exit ${r.exit})` : 'design run finished');     // the views of its last step
     }
   } catch (e) { fail(e); }
 }

@@ -765,4 +765,6 @@ $('showMap').onchange = () => micro.setOptions({ map: $('showMap').checked });
 $('repeat').onchange = () => micro.setOptions({ repeat: $('repeat').checked });
 window.addEventListener('resize', () => { if (S.state) { draw(); drawRun(); } });
 
-reload().then(() => { status('ready'); setInterval(poll, 1500); poll(); }).catch(fail);
+const pollLoop = () => poll().finally(() => setTimeout(pollLoop, 1500));          // the next poll when this one is done
+
+reload().then(() => { status('ready'); pollLoop(); }).catch(fail);

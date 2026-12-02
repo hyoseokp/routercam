@@ -113,30 +113,30 @@ from its folder"><input id="autoSolve" type="checkbox"> after each step</label>
     <option value="column">silicon, ideal isolation</option><option value="volume">silicon, no isolation</option>
     <option value="dti">silicon with trenches</option></select></label>
   <fieldset><legend>Silicon (both pixels)</legend>
-    <label>Trench depth (um)<input name="dti_depth_um" type="number" step="any" min="0"></label>
-    <label>Trench width (um)<input name="dti_width_um" type="number" step="any" min="0.02"></label>
-    <label>Silicon depth (um)<input name="si_depth_um" type="number" step="any" min="0.5"></label>
+    <label>Trench depth (um)<input name="dti_depth_um" type="number" step="any" min="0" required></label>
+    <label>Trench width (um)<input name="dti_width_um" type="number" step="any" min="0.02" required></label>
+    <label>Silicon depth (um)<input name="si_depth_um" type="number" step="any" min="0.5" required></label>
     <label class="check"><input name="arc" type="checkbox"> anti-reflection layer</label></fieldset>
   <fieldset><legend>Router pixel</legend>
-    <label>Router to photodiodes (um)<input name="spacer_um" type="number" step="any" min="0"></label>
+    <label>Router to photodiodes (um)<input name="spacer_um" type="number" step="any" min="0" required></label>
     <label class="check"><input name="microlens" type="checkbox"> microlenses above the router</label></fieldset>
   <fieldset><legend>Color-filter pixel, and the filters under the router</legend>
-    <label>Microlens height (um)<input name="cfa_ml_height_um" type="number" step="any" min="0.05"></label>
-    <label>Filter thickness (um)<input name="cfa_cf_um" type="number" step="any" min="0.1"></label>
-    <label>Grid between the filters (um)<input name="cfa_grid_width_um" type="number" step="any" min="0"></label></fieldset>
+    <label>Microlens height (um)<input name="cfa_ml_height_um" type="number" step="any" min="0.05" required></label>
+    <label>Filter thickness (um)<input name="cfa_cf_um" type="number" step="any" min="0.1" required></label>
+    <label>Grid between the filters (um)<input name="cfa_grid_width_um" type="number" step="any" min="0" required></label></fieldset>
   <menu><button type="button" value="cancel">Cancel</button>
     <button value="ok" class="primary">Apply</button></menu></form></dialog>
 
 <dialog id="dlgRun"><form method="dialog"><h3>Design run</h3>
   <label>Output folder<input name="out" type="text" size="64" placeholder="runs/design1" required></label>
-  <div class="row"><label>Layers<input name="nlayers" type="number" min="1"></label>
-    <label>Thickness (um)<input name="thick" type="number" step="any" min="0.02"></label>
-    <label>Grid<input name="grid" type="number" min="16" max="256"></label>
-    <label>Orders<input name="orders" type="number" min="1"></label></div>
-  <div class="row"><label>Pupil grid<input name="ds" type="number" step="any" min="0.02"></label>
-    <label>Steps<input name="steps" type="number" min="1"></label>
-    <label>Field points (and 3 near the center)<input name="pool" type="number" min="2"></label>
-    <label>Start density<input name="init" type="number" step="0.05" min="0" max="1"></label></div>
+  <div class="row"><label>Layers<input name="nlayers" type="number" min="1" required></label>
+    <label>Thickness (um)<input name="thick" type="number" step="any" min="0.02" required></label>
+    <label>Grid<input name="grid" type="number" min="16" max="256" required></label>
+    <label>Orders<input name="orders" type="number" min="1" required></label></div>
+  <div class="row"><label>Pupil grid<input name="ds" type="number" step="any" min="0.02" required></label>
+    <label>Steps<input name="steps" type="number" min="1" required></label>
+    <label>Field points (and 3 near the center)<input name="pool" type="number" min="2" required></label>
+    <label>Start density<input name="init" type="number" step="0.05" min="0" max="1" required></label></div>
   <div class="row"><label>Device <select name="design"><option value="router">router pixel</option>
       <option value="router_cf">router on color filters</option></select></label>
     <label>Photodiode <select name="photodiode"><option value="plane">plane in SiO2</option>
@@ -146,7 +146,7 @@ from its folder"><input id="autoSolve" type="checkbox"> after each step</label>
       <option value="stack">solved stack</option></select></label></div>
   <div class="row">
     <label>Compute<input name="device" type="text" size="6"></label>
-    <label>Threads<input name="threads" type="number" min="1" max="16"></label></div>
+    <label>Threads<input name="threads" type="number" min="1" max="16" required></label></div>
   <label class="check"><input name="synthetic" type="checkbox"> synthetic scenes and filter curves (no data files)</label>
   <label>Design crops (npz)<input name="design_crops" type="text" size="64"></label>
   <label>Filters of the CFA (csv)<input name="filters" type="text" size="64"></label>

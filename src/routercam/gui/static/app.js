@@ -60,7 +60,7 @@ const rgb = () => PL.wlColor(wl());
 const color3 = () => new THREE.Color(...rgb());
 
 const macroVp = new Viewport($('macro'), { up: [0, 0, 1], axes: ['z', 'x', 'y'], unit: 'mm',
-  views: { iso: [-0.55, -0.7, 0.45], top: [0, -0.002, 1], front: [0, -1, 0], side: [-1, 0, 0] } });
+  views: { iso: [-0.55, -0.7, 0.45], front: [-1, 0, 0], side: [0, -1, 0] } });    // along the axis, and the profile
 const microVp = new Viewport($('micro'), { up: [0, 0, 1], axes: ['x', 'y', 'z'], unit: 'um',
   views: { iso: [0.75, -1, 0.7], top: [0, -0.002, 1], front: [0, -1, 0], side: [1, 0, 0] } });
 const macro = new MacroView(macroVp, (x, y) => {    // a click on the ring of a solved point selects that point
@@ -878,9 +878,8 @@ $('device').onchange = async () => {
 };
 $('pupilColor').onchange = drawPupil;
 $('pupilCanvas').onclick = (e) => { if (S.pupilHit) selectWave(S.pupilHit(e)); };
-document.querySelectorAll('[data-view]').forEach((b) => {
-  b.onclick = () => { macroVp.view(b.dataset.view); microVp.view(b.dataset.view); };
-});
+document.querySelectorAll('[data-view]').forEach((b) => { b.onclick = () => microVp.view(b.dataset.view); });
+document.querySelectorAll('[data-lens-view]').forEach((b) => { b.onclick = () => macroVp.view(b.dataset.lensView); });
 document.querySelectorAll('#tabs button').forEach((b) => {
   b.onclick = () => {
     document.querySelectorAll('#tabs button').forEach((q) => q.classList.toggle('on', q === b));

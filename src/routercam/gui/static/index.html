@@ -38,13 +38,16 @@ from its folder"><input id="autoSolve" type="checkbox"> after each step</label>
   <div class="group"><div class="buttons">
       <button data-view="iso">Iso</button><button data-view="top">Top</button><button data-view="front">Front</button>
       <button data-view="side">Side</button><button data-view="fit">Fit</button>
-    </div><div class="caption">View</div></div>
+    </div><div class="caption">Pixel view</div></div>
 </header>
 <div id="main">
   <aside id="left"><div class="paneltitle">Model</div><div id="tree"></div></aside>
   <section id="views">
     <div class="viewport" id="macro"><div class="vptitle">Lens and sensor <span class="unit">mm</span></div>
       <div class="hint">click the sensor to pick a point</div>
+      <div class="tools views"><button data-lens-view="iso">Iso</button><button data-lens-view="front"
+          title="Along the axis, from the object">Front</button><button data-lens-view="side"
+          title="The profile of the lens">Side</button><button data-lens-view="fit">Fit</button></div>
       <div class="tools low" title="The object plane that the lens is focused on: the whole lens moves along the axis">
         <label>focus <input id="focus" type="range" min="0" max="12" step="0.25" value="0"></label>
         <span id="focusText"></span></div>

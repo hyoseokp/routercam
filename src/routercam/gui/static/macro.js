@@ -149,8 +149,12 @@ export class MacroView {
     const dot = new THREE.Points(new THREE.BufferGeometry().setFromPoints([P(x, y, z)]),   // of the same size at any zoom
       new THREE.PointsMaterial({ color: 0xe53935, size: 7, sizeAttenuation: false }));
     this.mark.add(dot, line([P(x - l, y, z), P(x + l, y, z)], 0xe53935), line([P(x, y - l, z), P(x, y + l, z)], 0xe53935));
-    const t = tag(text);
-    t.position.copy(P(x, y + 0.12 * h, 0));
+    const t = tag(text);                            // beside the point, toward the middle of the sensor and of the view
+    t.position.copy(P(x, y, z));
+    t.center.y = y > 0 ? -0.8 : 1.8;
+    t.onBeforeRender = (r, s, camera) => {
+      t.center.x = THREE.MathUtils.clamp((t.position.clone().project(camera).x + 1) / 2, 0, 1);
+    };
     this.mark.add(t);
     this.vp.dirty = true;
   }

@@ -204,7 +204,10 @@ def main(argv=None):
         elif args.half_diagonal:                            # the lens of the views on a sensor of that size
             project.half = args.half_diagonal
             project.set_lens(project.lens)
-        serve(project, args.port, not args.no_browser)
+        try:
+            serve(project, args.port, not args.no_browser)
+        except OSError:
+            sys.exit(f"routercam gui: cannot listen on port {args.port}; choose another with --port")
     return 0
 
 

@@ -10,6 +10,7 @@ import atexit
 import json
 import math
 import mimetypes
+import os
 import threading
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -168,9 +169,15 @@ class Handler(BaseHTTPRequestHandler):
         self.call(u.path[5:] if u.path.startswith("/api/") else "", q)
 
 
+class Server(ThreadingHTTPServer):
+    """The HTTP server, with SO_REUSEADDR only where it means a quick restart: on Windows it lets a second server listen
+    on a port that is in use."""
+    allow_reuse_address = os.name != "nt"
+
+
 def make_server(project, port=8765):
     """HTTP server of the interface for the project on 127.0.0.1 (port 0: any free port)."""
-    return ThreadingHTTPServer(("127.0.0.1", port), type("ProjectHandler", (Handler,), dict(project=project)))
+    return Server(("127.0.0.1", port), type("ProjectHandler", (Handler,), dict(project=project)))
 
 
 def serve(project, port=8765, browser=True):

@@ -350,6 +350,8 @@ def test_server(project):
         with urllib.request.urlopen(url + path) as r:
             return r.status, r.headers["Content-Type"], r.read()
     try:
+        with pytest.raises(OSError):                                       # the port is taken, on Windows as well
+            make_server(project, httpd.server_address[1])
         assert get("/")[1].startswith("text/html") and b"routercam" in get("/")[2]
         assert get("/app.js")[1] == "text/javascript"
         assert json.loads(get("/api/state")[2])["layers"] == 2

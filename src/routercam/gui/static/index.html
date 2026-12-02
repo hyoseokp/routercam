@@ -53,11 +53,14 @@ from its folder"><input id="autoSolve" type="checkbox"> after each step</label>
         <span id="focusText"></span></div>
       <div class="scalebar"><div></div><span></span></div></div>
     <div class="viewport" id="micro"><div class="vptitle"><span id="microTitle">Pixel</span> <span class="unit">um</span></div>
-      <div class="tools">
+      <div class="hint">rays: directions of the plane waves, not the width of the light</div>
+      <div class="tools low">
         <label>explode <input id="explode" type="range" min="0" max="1" step="0.01" value="0"></label>
         <label class="check"><input id="section" type="checkbox"> section</label>
         <input id="sectionPos" type="range" min="0" max="1" step="0.005" value="0.5" disabled>
-        <label class="check"><input id="showRays" type="checkbox" checked> rays</label>
+        <label class="check" title="One line per plane wave of the pupil, in its direction, bent at the top of the stack as
+into SiO2: continued in SiO2 the lines meet at the focus of the lens. Every plane wave lights the whole unit cell, so the
+lines give directions, not the width or the path of the light"><input id="showRays" type="checkbox" checked> rays</label>
         <label class="check"><input id="showMap" type="checkbox" checked> light</label>
         <label class="check"><input id="repeat" type="checkbox"> 3 x 3</label>
       </div>

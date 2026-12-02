@@ -490,10 +490,11 @@ function drawRun() {
 
 // ---- model tree and properties
 
-function node(parent, text, { head = false, sw = null, check = null, dim = '', sel = false, click = null } = {}) {
+function node(parent, text, { head = false, sw = null, check = null, dim = '', sel = false, click = null, title = '' } = {}) {
   const el = document.createElement('div');
   el.className = 'node' + (head ? ' head' : '') + (sel ? ' sel' : '');
   el.style.paddingLeft = head ? '8px' : '20px';
+  if (title) el.title = title;
   if (check) {
     const c = document.createElement('input');
     c.type = 'checkbox';
@@ -522,7 +523,7 @@ function tree() {
   const t = $('tree');
   t.innerHTML = '';
   if (!S.geo) return;
-  const part = (name, text, dim = '') => node(t, text, { dim, check: { on: !S.hidden[name], set: (on) => {
+  const part = (name, text, dim = '', title = '') => node(t, text, { dim, title, check: { on: !S.hidden[name], set: (on) => {
     S.hidden[name] = !on;
     macro.setVisible(name, on);
   } } });
@@ -535,7 +536,8 @@ function tree() {
   part('stop', 'aperture stop', `r ${S.geo.stop.radius.toFixed(3)} mm`);
   part('sensor', 'sensor', `${S.geo.sensor.width.toFixed(2)} x ${S.geo.sensor.height.toFixed(2)} mm`);
   part('field points', 'field points of the design', `${S.state.pool.length}`);
-  part('rays', 'rays to the selected point');
+  part('rays', 'rays to the selected point', '', 'The chief ray and rays through two rings of the stop, traced to the '
+    + 'selected point at the selected wavelength');
   part('axis', 'optical axis');
   if (!S.stack) return;
   node(t, DEVICE[S.device], { head: true });

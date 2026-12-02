@@ -122,6 +122,8 @@ def test_router_on_color_filters(project):
     s = p.stack(x, y, "router_cf")
     assert [l["kind"] for l in s["layers"]] == ["router", "router", "spacer", "filters", "spacer"]
     assert [l["thickness"] for l in s["layers"][2:]] == pytest.approx([0.55, 0.6, 0.1]) and s["height"] == pytest.approx(1.75)
+    t = pupil.shift_tangent(s["cra"], s["az"])                # the filters moved by their middle height, 0.4 um
+    assert s["layers"][3]["shift"] == pytest.approx([-0.4 * t[0], -0.4 * t[1]])
     assert [m["name"] for m in s["materials"]] == ["SiO2", "SiN", "dye R", "dye G", "dye B"]
     bare, filt = np.array(p.solve(x, y)["H0"]), np.array(p.solve(x, y, device="router_cf")["H0"])
     assert np.all(filt.sum(0) < bare.sum(0)) and filt.sum() > 0.2 * bare.sum()

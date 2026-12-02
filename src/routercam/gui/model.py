@@ -457,6 +457,8 @@ class Project:
                     j += 1
                     row.update(index=j, shift=[-float(self.a[j - 1]) * t[0], -float(self.a[j - 1]) * t[1]],
                                a=float(self.a[j - 1]))
+                elif kind in ("microlens", "filters") and px.shift:        # moved by their middle height (stacks.build)
+                    row["shift"] = [-float(z - d / 2) * t[0], -float(z - d / 2) * t[1]]
                 if torch.is_tensor(lab):
                     m = lab.numpy().round().astype(np.uint8)
                     row.update(map=b64(m, np.uint8), fill=float((m > 0).mean()))

@@ -804,7 +804,7 @@ $('btnPixel').onclick = () => dialog('dlgPixel', (e) => {
 $('btnRun').onclick = () => dialog('dlgRun', (e) => {
   const c = S.state.config;
   S.demo = false;
-  e.out.value = S.runDir || '';
+  e.out.value = S.followed ? '' : S.runDir || '';     // not the folder of a run that another process writes
   e.nlayers.value = c.layers_um.length;
   e.thick.value = +c.layers_um[0].toFixed(3);
   for (const k of ['grid', 'orders', 'ds', 'steps', 'pool', 'design_crops', 'filters']) e[k].value = c[k];

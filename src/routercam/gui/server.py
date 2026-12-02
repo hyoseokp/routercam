@@ -42,7 +42,7 @@ def num(q, key, kind=float):
 
 
 def api_job(p, q):
-    job = p.jobs[q["id"]]
+    job = p.job(q["id"])
     return dict(progress=job.progress, done=job.done, error=job.error, result=job.result)
 
 
@@ -56,7 +56,7 @@ def api_solve(p, q):
 
 
 def api_cancel(p, q):
-    p.jobs[q["id"]].cancel = True
+    p.job(q["id"]).cancel = True
     return {}
 
 

@@ -638,12 +638,17 @@ class Project:
         threading.Thread(target=work, daemon=True).start()
         return jid
 
-    def intensity(self, jid, j, n=-1):
-        """Intensity map [64, 64] (float32, base64; index i along x) of a solved job at wavelength j: of plane wave n, or
-        for n = -1 of uniform light over the pupil.  The mean of a map is the share of the light that the sites count."""
+    def job(self, jid):
+        """The Job of a solve while it is kept."""
         job = self.jobs.get(jid)
         if job is None:
             raise ValueError("this solution is no longer kept: solve again")
+        return job
+
+    def intensity(self, jid, j, n=-1):
+        """Intensity map [64, 64] (float32, base64; index i along x) of a solved job at wavelength j: of plane wave n, or
+        for n = -1 of uniform light over the pupil.  The mean of a map is the share of the light that the sites count."""
+        job = self.job(jid)
         m = job.maps[j]
         m = m[n] if n >= 0 else np.tensordot(job.weights, m, 1) / job.weights.sum()
         return dict(size=m.shape[0], data=b64(m, np.float32), max=float(m.max()), mean=float(m.mean()))

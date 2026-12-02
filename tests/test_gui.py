@@ -671,9 +671,11 @@ def test_server(project, tmp_path, monkeypatch):
             with pytest.raises(urllib.error.HTTPError) as err:
                 get("/api/patterns")
             assert err.value.code == 400 and json.loads(err.value.read())["error"].startswith(error)
-        with pytest.raises(urllib.error.HTTPError) as err:                 # a message of the model comes alone
-            get("/api/field?x=9&y=9")
-        assert json.loads(err.value.read())["error"] == "the point is outside the sensor"
+        for path, message in (("/api/field?x=9&y=9", "the point is outside the sensor"),
+                              ("/api/job?id=j9", "this solution is no longer kept: solve again")):
+            with pytest.raises(urllib.error.HTTPError) as err:             # a message of the model comes alone
+                get(path)
+            assert json.loads(err.value.read())["error"] == message
     finally:
         httpd.shutdown()
         httpd.server_close()

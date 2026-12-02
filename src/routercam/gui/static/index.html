@@ -91,7 +91,8 @@
   <label>Run folder of routercam design, or a design file (npz with mask and a)
     <input name="path" type="text" size="64" placeholder="D:/runs/design1"></label>
   <label>Layer thicknesses of a design file (um)<input name="layers" type="text" placeholder="0.25x16"></label>
-  <menu><button value="cancel" formnovalidate>Cancel</button><button value="ok" class="primary">Open</button></menu></form></dialog>
+  <menu><button value="cancel" formnovalidate>Cancel</button>
+    <button value="ok" class="primary">Open</button></menu></form></dialog>
 
 <dialog id="dlgOptics"><form method="dialog"><h3>Optics</h3>
   <label>Lens <select name="kind"><option value="phone">phone lens, 6 elements, f/2.3</option>
@@ -100,7 +101,8 @@
     <option value="file">prescription file</option></select></label>
   <label>Prescription (JSON of routercam.lens)<input name="lens" type="text" size="64"></label>
   <label>Half diagonal of the sensor (mm)<input name="half" type="number" step="any" min="0.1"></label>
-  <menu><button value="cancel" formnovalidate>Cancel</button><button value="ok" class="primary">Apply</button></menu></form></dialog>
+  <menu><button value="cancel" formnovalidate>Cancel</button>
+    <button value="ok" class="primary">Apply</button></menu></form></dialog>
 
 <dialog id="dlgPixel"><form method="dialog"><h3>Pixel</h3>
   <label>Photodiode model <select name="photodiode"><option value="plane">plane in SiO2 (model of the paper)</option>
@@ -118,7 +120,8 @@
     <label>Microlens height (um)<input name="cfa_ml_height_um" type="number" step="any" min="0.05"></label>
     <label>Filter thickness (um)<input name="cfa_cf_um" type="number" step="any" min="0.1"></label>
     <label>Grid between the filters (um)<input name="cfa_grid_width_um" type="number" step="any" min="0"></label></fieldset>
-  <menu><button value="cancel" formnovalidate>Cancel</button><button value="ok" class="primary">Apply</button></menu></form></dialog>
+  <menu><button value="cancel" formnovalidate>Cancel</button>
+    <button value="ok" class="primary">Apply</button></menu></form></dialog>
 
 <dialog id="dlgRun"><form method="dialog"><h3>Design run</h3>
   <label>Output folder<input name="out" type="text" size="64" placeholder="D:/runs/design1"></label>

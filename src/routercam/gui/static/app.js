@@ -18,6 +18,7 @@ const clockText = (t) => {                     // clock time of the moment t (ms
 };
 const floats = (b64) => new Float32Array(bytes(b64).buffer);
 const rad = Math.PI / 180;
+const pathOf = (text) => text.trim().replace(/^"(.*)"$/, '$1');   // a path as typed, or in the quotes of the file manager
 
 const S = {
   state: null, geo: null, sel: { x: 0, y: 0 }, j: 4, wave: -1, layer: -1, device: 'router', field: null, stack: null,
@@ -672,13 +673,13 @@ function dialog(id, fill, done) {
 }
 
 $('btnOpen').onclick = () => dialog('dlgOpen', (e) => { e.path.value = S.runDir || ''; }, async (e) => {
-  await api('open', { path: e.path.value.trim(), layers: e.layers.value.trim() }, true);
+  await api('open', { path: pathOf(e.path.value), layers: e.layers.value.trim() }, true);
   S.rows = [];
-  if (await reload()) status(`opened ${e.path.value}`);
+  if (await reload()) status(`opened ${pathOf(e.path.value)}`);
 });
 
 $('btnOptics').onclick = () => dialog('dlgOptics', (e) => { e.half.value = S.state.half; }, async (e) => {
-  const lens = e.kind.value === 'file' ? e.lens.value.trim() : e.kind.value;
+  const lens = e.kind.value === 'file' ? pathOf(e.lens.value) : e.kind.value;
   await api('optics', { lens, half: e.kind.value === 'file' || !lens ? e.half.value : '' }, true);
   if (await reload()) status(`optics: ${S.state.lens || 'ideal pupil'}, half diagonal ${S.state.half} mm`);
 });
@@ -726,10 +727,10 @@ $('btnRun').onclick = () => dialog('dlgRun', (e) => {
   }
   const config = { ...S.state.config, layers_um: Array(+e.nlayers.value).fill(+e.thick.value), grid: +e.grid.value,
     orders: +e.orders.value, ds: +e.ds.value, steps: +e.steps.value, pool: +e.pool.value, photodiode: e.photodiode.value,
-    cfa_model: e.cfa_model.value, pixel: {}, design_crops: e.design_crops.value.trim(), filters: e.filters.value.trim(),
+    cfa_model: e.cfa_model.value, pixel: {}, design_crops: pathOf(e.design_crops.value), filters: pathOf(e.filters.value),
     noise, lens_lr: e.lensRun.disabled ? 0 : +e.lens_lr.value,
     lens_variables: LENS_VARIABLES.filter((k) => e['lens_' + k].checked) };
-  await api('start', { out: e.out.value.trim(), config, init: +e.init.value, device: e.device.value.trim() || 'cpu',
+  await api('start', { out: pathOf(e.out.value), config, init: +e.init.value, device: e.device.value.trim() || 'cpu',
     threads: +e.threads.value, synthetic: e.synthetic.checked, on_filters: e.design.value === 'router_cf' }, true);
   S.rows = [];
   S.running = true;                                   // until the state of the run says otherwise

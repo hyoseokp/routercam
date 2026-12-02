@@ -116,6 +116,15 @@ def test_lens_views(project, tmp_path):
     assert p.state()["lens_path"] == str(tmp_path / "unnamed.json")
 
 
+def test_solution_on_its_own_pupil_grid(project):
+    """A solution on another pupil grid than that of the views carries the wavefront error of its own plane waves."""
+    p = project
+    p.set_optics("triplet")
+    out, f = p.solve(1.2, 0.9, ds=0.06), p.field(1.2, 0.9, 0.06)
+    assert out["n"] == f["n"] != p.field(1.2, 0.9)["n"] and np.shape(out["opd_waves"]) == (9, out["n"])
+    assert np.allclose(out["opd_waves"], f["opd_waves"]) and np.allclose(out["opd_rms"], f["opd_rms"])
+
+
 def test_prescription_that_cannot_be_traced(project, tmp_path):
     """A prescription with a glass that is not known is refused, also with a run open, as are a file that is not there
     and one that holds no prescription, and the lens stays."""

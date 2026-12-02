@@ -74,7 +74,8 @@ function solution(device = S.device) {
 // The pupil that the views show: that of the solution if there is one (its grid may differ), else that of the field.
 function pupilField() {
   const s = solution();
-  return s ? { ...S.field, sx: s.sx, sy: s.sy, weights: s.weights, n: s.n, ds: s.ds } : S.field;
+  return s ? { ...S.field, sx: s.sx, sy: s.sy, weights: s.weights, n: s.n, ds: s.ds, opd_waves: s.opd_waves,
+    opd_rms: s.opd_rms } : S.field;
 }
 
 // The focus slider is in diopters, 1000 / (distance of the object plane from the sensor in mm); 0 is infinity.
@@ -276,7 +277,7 @@ function drawPupil() {
   if (!S.field) return;
   const f = pupilField(), s = solution();
   let mode = $('pupilColor').value, note = '';
-  const opd = S.field.opd_waves && f.n === S.field.n ? S.field.opd_waves[S.j] : null;
+  const opd = f.opd_waves ? f.opd_waves[S.j] : null;
   if ((mode === 'route' || mode === 'T') && !s) { mode = 'weight'; note = 'Solve to color by the response'; }
   if (mode === 'opd' && !opd) { mode = 'weight'; note = 'no wavefront error (ideal pupil)'; }
   let colors;
@@ -300,7 +301,7 @@ function drawPupil() {
   S.pupilHit = PL.pupil($('pupilCanvas'), f, colors, S.wave, '');
   let info = `${f.n} plane waves on a grid of ${f.ds} in direction sine\nchief ray ${S.field.cra.toFixed(2)} deg, azimuth `
     + `${S.field.az.toFixed(1)} deg\nrelative illumination ${S.field.illumination.toFixed(3)}\n${note}`;
-  if (S.field.opd_rms) info += `\nwavefront error ${S.field.opd_rms[S.j].toFixed(3)} waves rms at ${wl()} nm`;
+  if (f.opd_rms) info += `\nwavefront error ${f.opd_rms[S.j].toFixed(3)} waves rms at ${wl()} nm`;
   if (S.wave >= 0 && S.wave < f.n) {
     const sx = f.sx[S.wave], sy = f.sy[S.wave];
     info += `\n\nplane wave ${S.wave + 1}: ${(Math.asin(Math.hypot(sx, sy)) / rad).toFixed(1)} deg from the normal, azimuth `

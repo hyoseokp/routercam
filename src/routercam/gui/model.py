@@ -98,6 +98,17 @@ def glass_name(g):
     return f"n {g[0]:.3f}, V {g[1]:.1f}"
 
 
+def wavefront_error(ps):
+    """Of a pupil sample behind a lens: the wavefront error of its plane waves in waves [wavelength, n], from their mean
+    with the pupil weights, and its rms [wavelength]; nothing for the ideal pupil."""
+    if ps.phase is None:
+        return {}
+    w = np.asarray(ps.weights, float)
+    opd = ps.phase.detach().numpy() / (2 * math.pi)
+    opd = opd - (opd * w).sum(1, keepdims=True) / w.sum()
+    return dict(opd_waves=opd.tolist(), opd_rms=np.sqrt((opd ** 2 * w).sum(1) / w.sum()).tolist())
+
+
 def lens_data(lens):
     """Of a lens: its glass elements as closed outlines [[r, z], ...] (mm, z = 0 at the sensor) to be turned around the
     axis, the z of its vertices, its paraxial data and a row per surface."""
@@ -492,11 +503,7 @@ class Project:
                        n=len(ps.sx), sx=np.asarray(ps.sx).tolist(), sy=np.asarray(ps.sy).tolist(), weights=w.tolist(),
                        illumination=float(ps.illumination), tangent=list(t), index=N_SHIFT,
                        na=self.cfg.na if self.lens is None else math.sqrt(self.optics.axis_area / math.pi),
-                       shift_um=[[-float(a) * t[0], -float(a) * t[1]] for a in self.a])
-            if ps.phase is not None:
-                opd = ps.phase.detach().numpy() / (2 * math.pi)
-                opd = opd - (opd * w).sum(1, keepdims=True) / w.sum()
-                out.update(opd_waves=opd.tolist(), opd_rms=np.sqrt((opd ** 2 * w).sum(1) / w.sum()).tolist())
+                       shift_um=[[-float(a) * t[0], -float(a) * t[1]] for a in self.a], **wavefront_error(ps))
             return out
 
     # ---- pixel
@@ -558,7 +565,8 @@ class Project:
         or "cfa" (the color-filter pixel); compute: the torch device of the solver.
         Returns shares [wavelength, plane wave, site] (the share of the light of a plane wave on the unit cell that a site
         counts, mean of the polarizations), H0 [site, wavelength] (the same for the whole pupil: uniform light), qe
-        [wavelength] (what turns a counted photon into an electron in this model), and keeps the intensity maps."""
+        [wavelength] (what turns a counted photon into an electron in this model) and, behind a lens, the wavefront error
+        of the plane waves (wavefront_error), and keeps the intensity maps."""
         job = job or Job()
         c = self.cfg
         with self.lock:
@@ -598,7 +606,7 @@ class Project:
         out = dict(x=x, y=y, device=device, photodiode=pr.mode, orders=orders, ds=ds, cra=float(ps.cra), az=float(ps.az),
                    n=len(ps.sx), sx=np.asarray(ps.sx).tolist(), sy=np.asarray(ps.sy).tolist(), weights=w.tolist(),
                    shares=shares.tolist(), H0=np.einsum("n,jnb->bj", w, shares).tolist(), qe=np.asarray(qe).tolist(),
-                   illumination=float(w.sum()), version=version, step=step)
+                   illumination=float(w.sum()), version=version, step=step, **wavefront_error(ps))
         job.maps = np.array(maps)
         job.weights = w
         job.result, job.progress, job.done = out, 1.0, True

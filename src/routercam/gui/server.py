@@ -47,7 +47,10 @@ def api_job(p, q):
 
 
 def api_solve(p, q):
-    return dict(id=p.start_solve(x=float(q["x"]), y=float(q["y"]), orders=num(q, "orders", int), ds=num(q, "ds"),
+    orders, ds = num(q, "orders", int), num(q, "ds")              # None: those of the settings
+    if (orders is not None and orders < 1) or (ds is not None and ds <= 0):
+        raise ValueError("give orders from 1 and a pupil grid above 0")
+    return dict(id=p.start_solve(x=float(q["x"]), y=float(q["y"]), orders=orders, ds=ds,
                                  photodiode=q.get("photodiode") or None, device=q.get("device", "router"),
                                  compute=q.get("compute") or "cpu"))
 

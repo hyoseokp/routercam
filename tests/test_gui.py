@@ -632,6 +632,11 @@ def test_server(project, tmp_path, monkeypatch):
         assert len(json.loads(get("/api/stack?x=0.3&y=0.4&device=cfa")[2])["layers"]) == 9
         req = urllib.request.Request(url + "/api/pixel", json.dumps(dict(fields=dict(spacer_um=1.0))).encode(), method="POST")
         assert json.loads(urllib.request.urlopen(req).read())["pixel"]["spacer_um"] == 1.0
+        for bad in (dict(orders=0), dict(ds=-0.1)):                       # not the settings: no solve is started
+            req = urllib.request.Request(url + "/api/solve", json.dumps(dict(x=0, y=0, **bad)).encode(), method="POST")
+            with pytest.raises(urllib.error.HTTPError) as err:
+                urllib.request.urlopen(req)
+            assert err.value.code == 400 and not project.jobs
         for path, code in (("/api/field?x=9&y=9", 400), ("/api/nothing", 404), ("/../model.py", 404),
                            ("/api/stop", 405),                     # a request that changes the project takes POST
                            (f"/{tmp_path.drive}x.txt", 404)):      # a file of the current folder of another drive

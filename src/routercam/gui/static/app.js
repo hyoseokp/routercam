@@ -224,14 +224,18 @@ async function solve() {
     if (S.jobId) await api('cancel', { id: S.jobId }, true);
     return;
   }
+  const orders = +$('orders').value, ds = +$('ds').value;          // within the limits of the fields; empty is 0
+  if (!(Number.isInteger(orders) && orders >= 1 && orders <= 12 && ds >= 0.005 && ds <= 0.5)) {
+    fail(new Error('give orders from 1 to 12 and a pupil grid from 0.005 to 0.5'));
+    return;
+  }
   S.solving = true;
   $('btnSolve').textContent = 'Cancel';
   const device = S.device, { x, y } = S.sel;
   status(`solving: ${DEVICE[device].toLowerCase()} at ${x.toFixed(2)}, ${y.toFixed(2)} mm`);
   progress(0);
   try {
-    const { id } = await api('solve', { x, y, orders: +$('orders').value, ds: +$('ds').value, device,
-      compute: $('compute').value }, true);
+    const { id } = await api('solve', { x, y, orders, ds, device, compute: $('compute').value }, true);
     S.jobId = id;
     let res = null;
     const t0 = performance.now();

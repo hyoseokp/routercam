@@ -196,7 +196,7 @@ class Project:
         self.focus_above = cfg.focus_above_um               # um above the stack; a run that moves it writes its own
         self.mask = np.zeros((len(cfg.layers_um), cfg.grid, cfg.grid), bool)
         self.a = np.asarray(cfg.heights(), float)
-        self.hist, self.mtime = [], mtime
+        self.hist, self.mtime, self.written = [], mtime, None   # written: file time of the last new rows of the history
         self.version += 1
 
     @contextlib.contextmanager
@@ -637,7 +637,10 @@ class Project:
                 if self.mtime.get(name) == mt:
                     continue
                 if name == "history.json":
-                    self.hist = json.loads(f.read_text())
+                    hist = json.loads(f.read_text())
+                    if self.written is None or hist != self.hist:  # a copy of the same rows is no step of the run
+                        self.written = mt / 1e9
+                    self.hist = hist
                 elif name == "lens.json":
                     lens = Lens.from_json(f)
                     if self.lens_start is None:
@@ -646,20 +649,24 @@ class Project:
                     self.version += 1
                 else:
                     with np.load(f) as z:
-                        self.theta, self.a = z["theta"].astype(np.float32), z["a"].astype(float)
-                        self.step, self.beta = int(z["step"]), float(z["beta"])
-                        if "focus" in z.files:
-                            self.focus_above = self.cfg.focus_above_um + float(z["focus"])
-                        if "gap" in z.files:                    # the gap under the router that the run designs above
-                            self.pixel = dataclasses.replace(self.pixel, gap_um=float(z["gap"]))
-                    self.version += 1
+                        theta, a = z["theta"].astype(np.float32), z["a"].astype(float)
+                        step, beta = int(z["step"]), float(z["beta"])
+                        focus = float(z["focus"]) if "focus" in z.files else None
+                        gap = float(z["gap"]) if "gap" in z.files else None
+                    if step != self.step or not np.array_equal(theta, self.theta) or not np.array_equal(a, self.a):
+                        self.theta, self.a, self.step, self.beta = theta, a, step, beta
+                        if focus is not None:
+                            self.focus_above = self.cfg.focus_above_um + focus
+                        if gap is not None:                     # the gap under the router that the run designs above
+                            self.pixel = dataclasses.replace(self.pixel, gap_um=gap)
+                        self.version += 1
                 self.mtime[name] = mt
             except (OSError, ValueError, EOFError, KeyError, zipfile.BadZipFile):
                 continue
 
     def run_state(self, since=0):
         """The rows of history.json from index `since`, the state of the run started from the interface, the seconds
-        since the folder was written (age) and the mean seconds of the last steps (per_step)."""
+        since the history brought new rows (age) and the mean seconds of the last steps (per_step)."""
         with self.lock:
             self.refresh()
             running = self.proc is not None and self.proc.poll() is None
@@ -668,9 +675,9 @@ class Project:
                 with open(self.run_dir / "run.log", "rb") as fh:
                     fh.seek(max(0, os.path.getsize(self.run_dir / "run.log") - 3000))
                     tail = fh.read().decode("utf8", "replace")
-            age = None                                  # seconds since the run wrote its history: a run elsewhere is alive
-            if self.run_dir is not None and (self.run_dir / "history.json").exists():
-                age = time.time() - (self.run_dir / "history.json").stat().st_mtime
+            age = None                                  # seconds since the run wrote a new step: a run elsewhere is alive
+            if self.written is not None:
+                age = time.time() - self.written
             took = [r["s"] for r in self.hist[-10:] if "s" in r]
             return dict(dir=str(self.run_dir) if self.run_dir else None, running=running, n=len(self.hist), age=age,
                         per_step=sum(took) / len(took) if took else None,

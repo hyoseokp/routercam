@@ -3,6 +3,7 @@ and the requests of the server."""
 import base64
 import dataclasses
 import json
+import os
 import threading
 import time
 import urllib.error
@@ -298,6 +299,28 @@ def test_focus_and_gap_stored_with_a_design(project, tmp_path):
     np.savez(run / "theta.npz", theta=np.full((2, 32, 32), 0.5, np.float32), a=p.a, step=0, beta=8.0, focus=0.0, gap=0.3)
     p.open(run)
     assert p.cfg.gap_lr == 0 and p.pixel.gap_um == 0.3
+
+
+def test_run_followed_by_its_rows(tmp_path):
+    """A copy of the files of a run that brings no new step, as a mirror of a folder makes, leaves the time of the last
+    step and the version: a run that has stopped is not followed for ever, and the same step is not shown again."""
+    (tmp_path / "config.json").write_text(json.dumps(dataclasses.asdict(DesignConfig(layers_um=(0.25, 0.25), grid=32))))
+    hist, theta = tmp_path / "history.json", tmp_path / "theta.npz"
+    hist.write_text(json.dumps([dict(step=0, J=1.0, s=60.0)]))
+    np.savez(theta, theta=np.full((2, 32, 32), 0.5, np.float32), a=[1.6, 1.4], step=0, beta=8.0)
+    hour = time.time_ns() - 3600 * 10 ** 9                    # the last step, an hour ago
+    os.utime(hist, ns=(hour, hour))
+    p = Project()
+    p.open(tmp_path)
+    v = p.version
+    assert p.run_state()["age"] == pytest.approx(3600, abs=60)
+    hist.write_text(hist.read_text())                         # a copy of the same files
+    theta.write_bytes(theta.read_bytes())
+    assert p.run_state()["age"] == pytest.approx(3600, abs=60) and p.version == v
+    hist.write_text(json.dumps([dict(step=0, J=1.0, s=60.0), dict(step=1, J=1.1, s=60.0)]))
+    np.savez(theta, theta=np.full((2, 32, 32), 0.6, np.float32), a=[1.6, 1.4], step=1, beta=8.0)
+    st = p.run_state()
+    assert st["age"] < 60 and st["step"] == 1 and p.version > v
 
 
 def test_run_folder_with_a_cut_file(tmp_path):

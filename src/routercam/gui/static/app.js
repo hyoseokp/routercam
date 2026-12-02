@@ -553,8 +553,8 @@ async function poll() {
     const badge = $('runBadge');
     const last = S.rows.filter((q) => !q.skipped).pop();
     const done = last ? last.step + 1 : 0;
-    // a run that another machine writes into the folder: its history was written in the last ten minutes
-    S.followed = !r.running && !!r.dir && r.age !== null && r.age < 600 && done < r.steps;
+    // a run that another machine writes into the folder: a new step came within ten minutes, or three steps of it
+    S.followed = !r.running && !!r.dir && r.age !== null && r.age < Math.max(600, 3 * (r.per_step || 0)) && done < r.steps;
     const live = r.running || S.followed;
     const left = live && r.per_step ? `, ${timeText((r.steps - done) * r.per_step)} left` : '';
     S.progress = { left: left.slice(2), age: r.age };

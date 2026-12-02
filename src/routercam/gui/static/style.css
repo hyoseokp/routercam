@@ -99,6 +99,7 @@ aside#right { border-right: 0; border-left: 1px solid var(--line); width: 262px;
   image-rendering: pixelated; }
 #layerThumbs canvas { width: 112px; height: 112px; }
 #planeMaps figure.on canvas, #layerThumbs figure.on canvas { outline: 2px solid var(--accent); }
+#planeMaps .empty { margin: auto; color: var(--dim); font-size: 11px; }
 figcaption { color: var(--dim); font-size: 11px; white-space: pre-line; }
 #log { margin: 0; overflow: auto; width: 100%; font: 11px/1.4 Consolas, monospace; user-select: text; }
 

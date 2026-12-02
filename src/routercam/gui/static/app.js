@@ -417,7 +417,7 @@ function drawPlane() {
   const box = $('planeMaps'), s = solution();
   box.innerHTML = '';
   if (!s) {
-    box.textContent = 'Solve to see the light on the photodiode plane at the nine wavelengths.';
+    box.innerHTML = '<div class="empty">Solve to see the light on the photodiode plane at the nine wavelengths</div>';
     return;
   }
   S.state.wavelengths.forEach((nm, j) => {

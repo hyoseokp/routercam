@@ -82,6 +82,7 @@ def test_lens_views(project, tmp_path):
     assert 1e-5 < np.hypot(blue[0] - 1.2, blue[1] - 0.9) < 5e-3
     f = p.field(1.2, 0.9)
     assert f["n"] > 30 and f["ds"] < 0.05 and 0.5 < f["illumination"] < 1.0
+    assert f["na"] == pytest.approx(1 / (2 * g["fno"]), rel=0.01)                 # the pupil on the axis, f/4
     assert p.field(0.0, 0.0)["illumination"] == pytest.approx(1.0)                # the area of the pupil over that on the axis
     assert len(f["opd_waves"]) == 9 and max(f["opd_rms"]) < 0.5
     unnamed = lens.example_triplet()

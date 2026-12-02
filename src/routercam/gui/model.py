@@ -422,8 +422,9 @@ class Project:
 
     def field(self, x, y, ds=None):
         """The pupil seen from the sensor point: plane waves (direction sines, weights), the chief ray, the relative
-        illumination, the wavefront error in waves per wavelength (a lens), the shift of every layer and the index that
-        refracts the rays into the stack (that of the layer shift)."""
+        illumination, the wavefront error in waves per wavelength (a lens), the shift of every layer, the index that
+        refracts the rays into the stack (that of the layer shift) and the radius na of the pupil on the axis (behind a
+        lens, of a circle of its area with the lens focused at infinity)."""
         with self.lock:
             ps = self.sample(x, y, ds)
             t = shift_tangent(ps.shift_cra, ps.az)
@@ -431,7 +432,8 @@ class Project:
             out = dict(x=x, y=y, nominal=self.point(x, y)[0], cra=float(ps.cra), az=float(ps.az), ds=float(ps.ds),
                        shift_cra=float(ps.shift_cra),
                        n=len(ps.sx), sx=np.asarray(ps.sx).tolist(), sy=np.asarray(ps.sy).tolist(), weights=w.tolist(),
-                       illumination=float(ps.illumination), tangent=list(t), index=N_SHIFT, na=self.cfg.na,
+                       illumination=float(ps.illumination), tangent=list(t), index=N_SHIFT,
+                       na=self.cfg.na if self.lens is None else math.sqrt(self.optics.axis_area / math.pi),
                        shift_um=[[-float(a) * t[0], -float(a) * t[1]] for a in self.a])
             if ps.phase is not None:
                 opd = ps.phase.detach().numpy() / (2 * math.pi)

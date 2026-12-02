@@ -572,7 +572,7 @@ function props() {
     html += rowsOf(`Solution at ${wl()} nm`, [['model', s.photodiode], ['orders', `${2 * s.orders + 1} x ${2 * s.orders + 1}`],
       ['plane waves', `${s.n} (grid ${s.ds})`], ...S.state.sites.map((n, b) => [`share on ${n}`, p4[b].toFixed(3)]),
       ['counted in total', p4.reduce((a, b) => a + b, 0).toFixed(3)], ['electrons per counted photon', s.qe[S.j].toFixed(3)],
-      s.step !== null ? ['design step', s.step] : null]);
+      s.step !== null ? ['design step', s.step + 1] : null]);
   }
   const last = S.rows.filter((r) => !r.skipped).pop();
   if (S.runDir) {

@@ -264,6 +264,18 @@ def test_run_folder_of_another_version(tmp_path):
     assert p.state()["notes"][0] == "settings of another version of routercam, left out: field_order, pixel.sparkle"
 
 
+def test_run_folder_of_another_machine(tmp_path):
+    """A run folder whose pixel names a filter file that is not on this machine opens with the filters of the
+    color-filter pixel and a note that names the file."""
+    gone = tmp_path / "gone.csv"
+    cfg = DesignConfig(layers_um=(0.25, 0.25), grid=32, photodiode="column", pixel=dict(filters=str(gone), gap_um=0.2))
+    (tmp_path / "config.json").write_text(json.dumps(dataclasses.asdict(cfg)))
+    p = Project()
+    p.open(tmp_path)
+    assert p.pixel.filters is p.filters and p.pixel.gap_um == 0.2
+    assert f"filter file {gone} not found: the filters of the color-filter pixel are shown" in p.state()["notes"]
+
+
 def test_run_folder_with_a_cut_file(tmp_path):
     """A theta.npz caught while the run writes it, or left cut, does not keep the folder from opening and is read again
     at the next request."""

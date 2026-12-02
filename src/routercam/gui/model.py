@@ -158,7 +158,11 @@ class Project:
         def pixel(d, **default):
             d = {**default, **d}
             if isinstance(d.get("filters"), str):
-                d["filters"] = FL.load_filters(d["filters"])
+                if Path(d["filters"]).exists():
+                    d["filters"] = FL.load_filters(d["filters"])
+                else:
+                    self.notes.append(f"filter file {d['filters']} not found: the filters of the color-filter pixel are shown")
+                    d["filters"] = self.filters
             return stacks.Pixel(**d)
         self.pixel = pixel(cfg.pixel, spacer_um=cfg.spacer_um)
         self.cfa_pixel = pixel(cfg.cfa_pixel, **{**dataclasses.asdict(self.pixel), "microlens": True,

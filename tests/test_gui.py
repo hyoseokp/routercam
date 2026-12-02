@@ -262,6 +262,14 @@ def test_run_watched_from_its_folder(tmp_path):
     assert [l["kind"] for l in q.stack(0.0, 0.0)["layers"]] == ["router", "router", "spacer", "filters", "spacer", "arc"]
 
 
+def test_run_started_from_the_page(tmp_path, idle_runs):
+    """A design run started from the project writes its lines into run.log as it prints them."""
+    p = Project()
+    p.set_optics(None, 3.0)
+    p.start_run(tmp_path / "a", dict(layers_um=[0.25, 0.25], grid=32), synthetic=True)
+    assert idle_runs[0].env["PYTHONUNBUFFERED"] == "1"
+
+
 def test_no_folder_given(tmp_path, monkeypatch, idle_runs):
     """An empty output folder or path is refused, not taken for the working directory of the server."""
     monkeypatch.chdir(tmp_path)

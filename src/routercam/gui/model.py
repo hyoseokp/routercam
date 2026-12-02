@@ -746,7 +746,7 @@ class Project:
             cfg, _ = config_from(d)
             (out / "gui_config.json").write_text(json.dumps(dataclasses.asdict(cfg), indent=1))
             env = dict(os.environ, OMP_NUM_THREADS=str(threads), MKL_NUM_THREADS=str(threads), PYTHONIOENCODING="utf-8",
-                       PYTHONPATH=os.pathsep.join(p for p in sys.path if p))
+                       PYTHONUNBUFFERED="1", PYTHONPATH=os.pathsep.join(p for p in sys.path if p))
             self.log = open(out / "run.log", "ab")
             self.proc = subprocess.Popen([sys.executable, "-m", "routercam.cli", "design", str(out / "gui_config.json"), str(out),
                                           "--init", str(init), "--device", device], stdout=self.log,

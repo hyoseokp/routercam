@@ -33,6 +33,7 @@ photodiodes, designs the layers for that comparison, and shows every step in the
 routercam gui runs/r16                                      # a design run, also while it is running
 routercam gui runs/r16/best_binary.npz --layers 0.25x16     # a design file
 routercam gui --lens triplet                                # an empty stack behind the example triplet of routercam.lens
+routercam gui runs/r17 --port 8766                          # a second run beside the first, on another port
 ```
 
 `routercam gui` serves a page on http://127.0.0.1:8765 (this machine only) and opens it in the browser.

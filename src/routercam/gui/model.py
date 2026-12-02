@@ -514,7 +514,8 @@ class Project:
             ps = self.sample(x, y)
             t = shift_tangent(ps.shift_cra, ps.az)
             px, has_router = self.device_pixel(device)
-            if self.photodiode != "dti":                    # the trenches as the solve takes them (sensor_problem)
+            mode = "volume" if self.photodiode == "dti" and px.dti_depth_um <= 0 else self.photodiode
+            if mode != "dti":                               # model and trenches as the solve takes them (sensor_problem)
                 px = dataclasses.replace(px, dti_depth_um=0.0)
             router = (self.binary(), c.layers_um, self.a) if has_router else None
             silicon = self.photodiode != "plane"
@@ -543,7 +544,7 @@ class Project:
                         silicon=silicon, si_depth=px.si_depth_um if silicon else 0.0,
                         focus=(st.top + self.focus_above) if router is not None else 0.0,
                         focus_above=self.focus_above if router is not None else None, cra=float(ps.cra),
-                        az=float(ps.az), photodiode=self.photodiode, version=self.version)
+                        az=float(ps.az), photodiode=mode, version=self.version)
 
     def patterns(self):
         """Layer patterns without shift as uint8 [L, N, N] (255 = SiN), the shift coefficients, beta and the step."""

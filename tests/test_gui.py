@@ -83,6 +83,8 @@ def test_views_of_a_sensor_point(project):
     for mode, below in (("column", ["arc"]), ("dti", ["arc", "trenches"])):     # the trenches where the solve has them
         p.set_pixel(dict(dti_depth_um=1.0), photodiode=mode)
         assert [l["kind"] for l in p.stack(x, y)["layers"]] == ["router", "router", "spacer"] + below
+    p.set_pixel(dict(dti_depth_um=0.0))                       # trenches of no depth: the model that the solve takes
+    assert p.stack(x, y)["photodiode"] == "volume"
     p.mask[1] = False                                         # a layer without SiN
     assert [l["fill"] for l in p.stack(x, y)["layers"][:2]] == pytest.approx([p.mask[0].mean(), 0.0])
 

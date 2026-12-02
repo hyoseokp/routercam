@@ -610,7 +610,8 @@ function props() {
     const out = S.geo.sizes.filter((q) => !q.ok).length;
     html += `<h4>Phone camera ranges${out ? ` (${out} outside)` : ''}</h4><table class="surf">`
       + S.geo.sizes.map((q) => `<tr${q.ok ? '' : ' class="out"'}><td>${q.name}</td>`
-        + `<td>${q.value === null ? 'none' : q.value.toFixed(2)}</td><td>${q.low} to ${q.high}</td></tr>`).join('') + '</table>';
+        + `<td>${q.value === null ? 'none' : q.value.toFixed(2)}</td><td>${q.low}&nbsp;to&nbsp;${q.high}</td></tr>`).join('')
+        + '</table>';
   }
   if (S.geo.surfaces) html += surfaceTable();
   if (st) {

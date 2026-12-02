@@ -64,8 +64,8 @@ routercam gui --lens triplet                                # an empty stack beh
   and the 3D stack as they change, and with "after each step" the solution as well. A run that was started elsewhere,
   for example on a GPU node, is followed in the same way when its folder is opened. The dialog designs the router pixel
   or the router on color filters (on silicon), and "Small demo" fills in a four-layer design on synthetic scenes that
-  takes a few seconds per step on one CPU thread. With a lens learning rate above zero the run changes the lens of the
-  project together with the router, and the page follows the lens as well: its elements, rays and pupil, the lens at
+  takes 10 to 20 seconds per step on one CPU thread. With a lens learning rate above zero the run changes the lens of
+  the project together with the router, and the page follows the lens as well: its elements, rays and pupil, the lens at
   the start of the run as a dashed outline, every surface beside its value at the start, and the change of the focal
   length and the f-number against the step. A run started from the page stops with the server, and Start in the same
   folder resumes it.
@@ -122,9 +122,9 @@ routercam gui --lens triplet
 ```
 
 **Start** in the ribbon opens the dialog of a design run. "Small demo" fills it in with a four-layer design on synthetic
-scenes that takes a few seconds per step on one CPU thread, and the run needs an output folder, for example `runs/demo`.
-Started from the dialog, the run is followed by the page: the objective, the layer patterns and the 3D stack as they
-change.
+scenes that takes 10 to 20 seconds per step on one CPU thread, and the run needs an output folder, for example
+`runs/demo`. Started from the dialog, the run is followed by the page: the objective, the layer patterns and the 3D
+stack as they change.
 
 ## What it computes
 

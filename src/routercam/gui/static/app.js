@@ -752,7 +752,8 @@ $('btnRun').onclick = () => dialog('dlgRun', (e) => {
 
 $('demoPreset').onclick = () => {
   const e = $('dlgRun').querySelector('form').elements;
-  Object.entries({ nlayers: 4, thick: 0.25, grid: 32, orders: 3, ds: 0.15, steps: 60, pool: 6, threads: 1, design: 'router',
+  const ds = Math.min(0.15, Math.round(200 * S.state.ds) / 100);   // twice that of the views: plane waves in a small pupil
+  Object.entries({ nlayers: 4, thick: 0.25, grid: 32, orders: 3, ds, steps: 60, pool: 6, threads: 1, design: 'router',
     photodiode: 'plane', cfa_model: 'ideal', noise: '', lens_lr: 0 }).forEach(([k, v]) => { e[k].value = v; });
   e.synthetic.checked = true;
   e.out.value = '';                                   // a new folder: that of the open run holds another design

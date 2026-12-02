@@ -284,6 +284,22 @@ def test_run_folder_of_another_machine(tmp_path):
     assert f"filter file {gone} not found: the filters of the color-filter pixel are shown" in p.state()["notes"]
 
 
+def test_focus_and_gap_stored_with_a_design(project, tmp_path):
+    """The focus height and the gap under the router that a design was scored with are those of the views, from a design
+    file and from a run that keeps the gap of its start pattern."""
+    p = project
+    np.savez(tmp_path / "best.npz", mask=p.mask, a=p.a, focus=-0.3, gap=0.25)
+    p.open(tmp_path / "best.npz", (0.25, 0.25))
+    assert p.focus_above == pytest.approx(0.2) and p.pixel.gap_um == 0.25
+    run = tmp_path / "run"
+    run.mkdir()
+    cfg = DesignConfig(layers_um=(0.25, 0.25), grid=32, photodiode="column", pixel=dict(gap_um=0.2))
+    (run / "config.json").write_text(json.dumps(dataclasses.asdict(cfg)))
+    np.savez(run / "theta.npz", theta=np.full((2, 32, 32), 0.5, np.float32), a=p.a, step=0, beta=8.0, focus=0.0, gap=0.3)
+    p.open(run)
+    assert p.cfg.gap_lr == 0 and p.pixel.gap_um == 0.3
+
+
 def test_run_folder_with_a_cut_file(tmp_path):
     """A theta.npz caught while the run writes it, or left cut, does not keep the folder from opening and is read again
     at the next request."""

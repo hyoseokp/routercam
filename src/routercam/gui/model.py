@@ -232,6 +232,8 @@ class Project:
                 arr = z[key]
                 a = z["a"] if "a" in z.files else None
                 beta = float(z["beta"]) if "beta" in z.files else None
+                focus = float(z["focus"]) if "focus" in z.files else 0.0
+                gap = float(z["gap"]) if "gap" in z.files else None
             L = arr.shape[0]
             if layers_um and len(layers_um) != L:
                 raise ValueError(f"{path} has {L} layers, {len(layers_um)} thicknesses were given")
@@ -248,6 +250,9 @@ class Project:
                 self.theta, self.beta = arr.astype(np.float32), beta or self.cfg.beta0
             if a is not None:
                 self.a = np.asarray(a, float)
+            self.focus_above = self.cfg.focus_above_um + focus      # the focus and the gap the design was scored with
+            if gap is not None:
+                self.pixel = dataclasses.replace(self.pixel, gap_um=gap)
 
     def set_optics(self, lens_path=None, half_mm=None):
         """Another lens (a JSON prescription, "phone", "triplet" or "doublet" for the examples of routercam.lens, "" or
@@ -645,7 +650,7 @@ class Project:
                         self.step, self.beta = int(z["step"]), float(z["beta"])
                         if "focus" in z.files:
                             self.focus_above = self.cfg.focus_above_um + float(z["focus"])
-                        if "gap" in z.files and self.cfg.gap_lr > 0:        # a run that moves the gap under the router
+                        if "gap" in z.files:                    # the gap under the router that the run designs above
                             self.pixel = dataclasses.replace(self.pixel, gap_um=float(z["gap"]))
                     self.version += 1
                 self.mtime[name] = mt

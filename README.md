@@ -67,7 +67,8 @@ routercam gui --lens triplet                                # an empty stack beh
   takes a few seconds per step on one CPU thread. With a lens learning rate above zero the run changes the lens of the
   project together with the router, and the page follows the lens as well: its elements, rays and pupil, the lens at
   the start of the run as a dashed outline, every surface beside its value at the start, and the change of the focal
-  length and the f-number against the step.
+  length and the f-number against the step. A run started from the page stops with the server, and Start in the same
+  folder resumes it.
 
 <table>
 <tr>

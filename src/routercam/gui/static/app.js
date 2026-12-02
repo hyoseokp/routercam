@@ -443,7 +443,8 @@ function drawRun() {
   const rows = S.rows.filter((r) => !r.skipped), x = rows.map((r) => r.step);
   const moved = rows.filter((r) => r.lens);                         // steps of a run that changes the lens
   const focused = rows.filter((r) => r.focus_um !== undefined);     // steps of a run that moves the focus height
-  $('runLens').style.display = moved.length || focused.length ? '' : 'none';
+  const gapped = rows.filter((r) => r.gap_um !== undefined);        // steps of a run that moves the gap under the router
+  $('runLens').style.display = moved.length || focused.length || gapped.length ? '' : 'none';
   const empty = S.runDir ? 'no step yet' : 'Open a run folder or start a design run';
   const scored = rows.filter((r) => r.score !== undefined);
   PL.lines($('runJ'), [{ x, y: rows.map((r) => r.J), color: '#1f6fb2', label: 'J of the step (two field points)' },
@@ -460,11 +461,11 @@ function drawRun() {
   { xlabel: 'step', ylabel: 'shift coefficient a (um)', empty, title: 'layers, top (dark) to bottom' });
   PL.lines($('runBeta'), [{ x, y: rows.map((r) => r.beta), color: '#6a3d9a', label: 'beta' },
     { x, y: rows.map((r) => r.s), color: '#8a8f96', label: 'seconds per step' }], { xlabel: 'step', empty, ymin: 0 });
-  if (!moved.length && focused.length) {
-    const gapped = rows.filter((r) => r.gap_um !== undefined);     // steps of a run that moves the gap under the router
-    PL.lines($('runLens'), [{ x: focused.map((r) => r.step), y: focused.map((r) => r.focus_um), color: '#1f6fb2',
-      label: 'lens focus above the router' }, { x: gapped.map((r) => r.step), y: gapped.map((r) => r.gap_um), color: '#c8463e',
-      label: 'gap under the router' }], { xlabel: 'step', ylabel: 'um', empty });
+  if (!moved.length && (focused.length || gapped.length)) {           // the heights that the run moves
+    PL.lines($('runLens'), [focused.length ? { x: focused.map((r) => r.step), y: focused.map((r) => r.focus_um),
+      color: '#1f6fb2', label: 'lens focus above the router' } : null, gapped.length ? { x: gapped.map((r) => r.step),
+      y: gapped.map((r) => r.gap_um), color: '#c8463e', label: 'gap under the router' } : null].filter(Boolean),
+    { xlabel: 'step', ylabel: 'um', empty });
   }
   if (!moved.length) return;
   const from = S.geo.start || moved[0].lens, change = (k) => moved.map((r) => 100 * (r.lens[k] / from[k] - 1));

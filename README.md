@@ -51,9 +51,9 @@ routercam gui --lens triplet                                # an empty stack beh
   by a section plane and repeated over 3 x 3 unit cells. The plane waves of the pupil are drawn as rays, refracted at
   the top of the stack down to the photodiode plane; continued in SiO2, they meet at the focus of the lens. The beam
   shown is the one whose chief ray ends at the center of the unit, and the dashed line is that refracted chief ray,
-  along which the layers are moved. Three devices are shown and solved alike: the router pixel, the color-filter pixel, and the router
-  on color filters (the filters and grid of the color-filter pixel on the photodiodes under the router). **Pixel** sets
-  the architecture and the photodiode model.
+  along which the layers are moved. Three devices are shown and solved alike: the router pixel, the color-filter
+  pixel, and the router on color filters (the filters and grid of the color-filter pixel on the photodiodes under the
+  router). **Pixel** sets the architecture and the photodiode model.
 * **Pupil and solution.** The pupil in direction-sine space, one cell per plane wave, colored by weight, by wavefront
   error (a lens) or, after **Solve**, by the photodiode that receives the plane wave. Solve runs the coupled-wave
   solver for the thresholded pattern at the selected point, as the test does, with the orders and the pupil grid of the

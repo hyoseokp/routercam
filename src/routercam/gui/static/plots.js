@@ -149,7 +149,7 @@ export function pupil(canvas, field, colors, selected = -1) {
   const ext = Math.max(...field.sx.map((v, i) => Math.hypot(v - cx, field.sy[i] - cy)), field.ds) + 1.2 * field.ds;
   const size = Math.min(w - 56, h - 44), x0 = 46, y1 = 8;
   const o = { xmin: cx - ext, xmax: cx + ext, ymin: cy - ext, ymax: cy + ext, xlabel: 'direction sine along x',
-    ylabel: 'along y' };
+    ylabel: 'along y', xticks: ticks(cx - ext, cx + ext) };              // as many as along y: the same step
   const f = frame(g, x0 + size + 10, y1 + size + 30, o);
   const k = (f.x1 - f.x0) / (2 * ext), c = 0.5 * field.ds * k * 0.92;
   g.save();

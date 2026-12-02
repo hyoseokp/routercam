@@ -453,8 +453,8 @@ function drawRun() {
   const ex = S.state.config.exposures;
   PL.lines($('runGain'), ex.map((phi, k) => ({ x, y: rows.map((r) => (r.gain_db ? r.gain_db[k] : null)),
     color: PL.css(ramp(k / Math.max(1, ex.length - 1), [[0.12, 0.2, 0.5], [0.2, 0.62, 0.55], [0.93, 0.7, 0.15]])),
-    label: String(phi) })), { xlabel: 'step', ylabel: 'gain over the CFA (dB)', empty, zero: 0,
-    title: 'by exposure (photons per unit cell)' });
+    label: String(phi) })), { xlabel: 'step', ylabel: 'gain over the CFA, outer point (dB)', empty, zero: 0,
+    title: 'by exposure (photons per unit cell)' });     // the gain of the last field point of the step, the outer one
   const L = S.state.layers;
   PL.lines($('runA'), [...Array(L)].map((_, l) => ({ x, y: rows.map((r) => (r.a ? r.a[l] : null)),
     color: PL.css(ramp(l / Math.max(1, L - 1), [[0.1, 0.25, 0.55], [0.55, 0.75, 0.9]])) })),

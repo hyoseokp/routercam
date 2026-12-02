@@ -192,6 +192,16 @@ def test_run_watched_from_its_folder(tmp_path):
     assert [l["kind"] for l in q.stack(0.0, 0.0)["layers"]] == ["router", "router", "spacer", "filters", "spacer", "arc"]
 
 
+def test_run_folder_that_does_not_load(tmp_path):
+    """A run folder whose settings do not load (unknown fields, a file being written) leaves the project as it was."""
+    p = Project()
+    for text, error in (('{"layers_um": [0.25], "unknown": 1}', TypeError), ('{"layers_um": [0.2', ValueError)):
+        (tmp_path / "config.json").write_text(text)
+        with pytest.raises(error):
+            p.open(tmp_path)
+        assert p.run_dir is None and p.run_state()["dir"] is None
+
+
 def test_lens_that_a_run_moves(tmp_path):
     """A run folder whose run moves the lens: the project shows the lens of lens.json beside the lens that the run started
     from, and follows lens.json as the run writes it."""

@@ -183,8 +183,9 @@ class Project:
             if path.is_dir():
                 if not (path / "config.json").exists():
                     raise ValueError(f"{path} is not a design run (no config.json)")
+                cfg = config_from(json.loads((path / "config.json").read_text()))
                 self.run_dir = path
-                self.configure(config_from(json.loads((path / "config.json").read_text())))
+                self.configure(cfg)
                 self.refresh()
                 return
             with np.load(path) as z:

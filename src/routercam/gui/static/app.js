@@ -649,10 +649,14 @@ $('btnRun').onclick = () => dialog('dlgRun', (e) => {
   e.lens_lr.value = S.state.lens ? c.lens_lr : 0;
   for (const k of LENS_VARIABLES) e['lens_' + k].checked = c.lens_variables.includes(k);
 }, async (e) => {
+  let noise;
+  try { noise = JSON.parse(e.noise.value.trim() || '{}'); } catch (err) {
+    throw new Error('sensor noise: not JSON, e.g. ' + e.noise.placeholder);
+  }
   const config = { ...S.state.config, layers_um: Array(+e.nlayers.value).fill(+e.thick.value), grid: +e.grid.value,
     orders: +e.orders.value, ds: +e.ds.value, steps: +e.steps.value, pool: +e.pool.value, photodiode: e.photodiode.value,
     cfa_model: e.cfa_model.value, pixel: {}, design_crops: e.design_crops.value.trim(), filters: e.filters.value.trim(),
-    noise: e.noise.value.trim() ? JSON.parse(e.noise.value) : {}, lens_lr: e.lensRun.disabled ? 0 : +e.lens_lr.value,
+    noise, lens_lr: e.lensRun.disabled ? 0 : +e.lens_lr.value,
     lens_variables: LENS_VARIABLES.filter((k) => e['lens_' + k].checked) };
   await api('start', { out: e.out.value.trim(), config, init: +e.init.value, device: e.device.value.trim() || 'cpu',
     threads: +e.threads.value, synthetic: e.synthetic.checked, on_filters: e.design.value === 'router_cf' }, true);

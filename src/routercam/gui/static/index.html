@@ -92,7 +92,7 @@ lines give directions, not the width or the path of the light"><input id="showRa
     <canvas id="runBeta"></canvas><canvas id="runLens"></canvas></div>
   <div class="tab" id="tab-log"><pre id="log"></pre></div>
 </section>
-<footer id="status"><span id="statusText">ready</span><span id="progress"><i></i></span><span id="statusRight"></span></footer>
+<footer id="status"><span id="statusText">loading</span><span id="progress"><i></i></span><span id="statusRight"></span></footer>
 
 <dialog id="dlgOpen"><form method="dialog"><h3>Open</h3>
   <label>Run folder of routercam design, or a design file (npz with mask and a)
@@ -168,6 +168,8 @@ lines give directions, not the width or the path of the light"><input id="showRa
 on one CPU thread">Small demo</button><button type="button" value="cancel">Cancel</button>
     <button value="ok" class="primary">Start</button></menu></form></dialog>
 
-<script type="module" src="app.js"></script>
+<script type="module" src="app.js" onerror="const s = document.getElementById('statusText');
+  s.textContent = 'error: the scripts of the page did not load; three.js needs the network the first time';
+  s.className = 'error'"></script>
 </body>
 </html>

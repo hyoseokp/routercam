@@ -47,6 +47,8 @@ aside#right { border-right: 0; border-left: 1px solid var(--line); width: 262px;
 #tree input[type=checkbox] { margin: 0; }
 #props table { border-collapse: collapse; width: 100%; }
 #props td { padding: 2px 8px; vertical-align: top; border-bottom: 1px solid #eef0f2; }
+#props table:not(.surf) td { overflow-wrap: anywhere; }
+#props table.surf { font-size: 11px; }
 #props td:first-child { color: var(--dim); width: 46%; }
 #props table.surf th { text-align: left; font-weight: 400; color: var(--dim); padding: 2px 4px; }
 #props table.surf td { padding: 2px 4px; }

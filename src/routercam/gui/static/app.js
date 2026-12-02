@@ -168,6 +168,12 @@ async function select(x, y, fit = false) {
     const [field, rays, stack] = await Promise.all([api('field', q), api('rays', { ...q, wl: wl() }),
       api('stack', { ...q, device: S.device })]);
     if (call !== S.selects) return false;
+    const kinds = (st) => st.layers.map((l) => `${l.kind} ${l.index}`).join();
+    if (!S.stack || kinds(S.stack) !== kinds(stack)) {          // other layers: none is selected or hidden
+      S.layer = -1;
+      micro.select(-1);
+      micro.hidden.clear();
+    }
     Object.assign(S, { sel: { x, y }, field, stack, wave: -1 });
     const label = `${xyText(x, y)} mm, chief ray ${field.cra.toFixed(1)} deg`;
     macro.setSelection(x, y, label);
@@ -844,9 +850,6 @@ $('focus').onchange = async () => {
 };
 $('device').onchange = async () => {
   S.device = $('device').value;
-  S.layer = -1;
-  micro.select(-1);
-  micro.hidden.clear();
   await select(S.sel.x, S.sel.y, true);
 };
 $('pupilColor').onchange = drawPupil;

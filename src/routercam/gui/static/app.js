@@ -381,12 +381,12 @@ function drawPupil() {
 
 function drawSpectrum() {
   const x = S.state.wavelengths, series = [];
-  const add = (s, dash) => {                 // the four sites and their sum; the sites are named once, by the device shown
-    const e = (b, j) => s.H0[b][j] * s.qe[j] / s.illumination;
+  const add = (s, dash) => {                 // the four sites and their sum; the sites are named once, by the first device
+    const e = (b, j) => s.H0[b][j] * s.qe[j] / s.illumination, first = !series.length;
     S.state.sites.forEach((name, b) => series.push({ x, y: x.map((_, j) => e(b, j)), color: SITE_COLOR[b], dash,
-      label: dash ? '' : name, marker: !dash }));
+      label: first ? name : '', marker: !dash }));
     series.push({ x, y: x.map((_, j) => e(0, j) + e(1, j) + e(2, j) + e(3, j)), color: '#1f2933', dash,
-      label: dash ? '' : 'sum', width: dash ? 1.2 : 2.2 });
+      label: first ? 'sum' : '', width: dash ? 1.2 : 2.2 });
   };
   const s = solution(), others = Object.keys(DEVICE).filter((d) => d !== S.device && solution(d));
   if (s) add(s, null);
@@ -395,7 +395,8 @@ function drawSpectrum() {
     series.push({ x: [], y: [], color: '#6b7682', dash: DASH[d], label: DEVICE[d].toLowerCase() });
   }
   PL.lines($('spectrumCanvas'), series, { xlabel: 'wavelength (nm)', ylabel: 'electrons per photon on the unit cell', ymin: 0,
-    title: s ? `photodiode response at ${xyText(S.sel.x, S.sel.y)} mm (${PHOTODIODE[s.photodiode]})${stepOf(s)}` : '',
+    title: s ? `photodiode response of the ${DEVICE[S.device].toLowerCase()} at ${xyText(S.sel.x, S.sel.y)} mm `
+      + `(${PHOTODIODE[s.photodiode]})${stepOf(s)}` : '',
     empty: 'Solve to see the spectral response of the four photodiodes' });
   PL.lines($('filterCanvas'), ['R', 'G', 'B'].map((name, c) => ({ x, y: S.state.filters[c], label: name, marker: true,
     color: [SITE_COLOR[0], SITE_COLOR[1], SITE_COLOR[3]][c] })), { xlabel: 'wavelength (nm)', ylabel: 'transmission',
@@ -413,7 +414,7 @@ function drawPlane() {
     const fig = document.createElement('figure'), c = document.createElement('canvas'), cap = document.createElement('figcaption');
     PL.heat(c, s.maps[j].data, s.maps[j].max, PL.wlColor(nm));
     const p = [0, 1, 2, 3].map((b) => 100 * s.H0[b][j] / s.illumination);
-    cap.textContent = `${nm} nm\nR ${p[0].toFixed(0)}  G ${(p[1] + p[2]).toFixed(0)}  B ${p[3].toFixed(0)} %`;
+    cap.textContent = `${nm} nm, whole pupil\nR ${p[0].toFixed(0)}  G ${(p[1] + p[2]).toFixed(0)}  B ${p[3].toFixed(0)} %`;
     fig.className = j === S.j ? 'on' : '';
     fig.onclick = () => setWavelength(j);
     fig.append(c, cap);

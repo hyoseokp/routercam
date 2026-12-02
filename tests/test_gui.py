@@ -263,11 +263,33 @@ def test_run_watched_from_its_folder(tmp_path):
 
 
 def test_run_started_from_the_page(tmp_path, idle_runs):
-    """A design run started from the project writes its lines into run.log as it prints them."""
+    """A design run started from the project writes its lines into run.log as it prints them.  Its state belongs to its
+    folder: with another folder open, neither its running nor its end is told, and Start says where it runs.  A run
+    stopped from the page says so, one that ends by itself does not."""
     p = Project()
     p.set_optics(None, 3.0)
-    p.start_run(tmp_path / "a", dict(layers_um=[0.25, 0.25], grid=32), synthetic=True)
-    assert idle_runs[0].env["PYTHONUNBUFFERED"] == "1"
+    cfg = dict(layers_um=[0.25, 0.25], grid=32)
+    p.start_run(tmp_path / "a", cfg, synthetic=True)
+    assert idle_runs[0].env["PYTHONUNBUFFERED"] == "1" and p.run_state()["running"]
+    (tmp_path / "a" / "config.json").write_text((tmp_path / "a" / "gui_config.json").read_text())     # as the run writes it
+    (tmp_path / "b").mkdir()
+    (tmp_path / "b" / "config.json").write_text((tmp_path / "a" / "config.json").read_text())
+    p.open(tmp_path / "b")
+    st = p.run_state()
+    assert not st["running"] and st["exit"] is None
+    with pytest.raises(ValueError) as err:
+        p.start_run(tmp_path / "c", cfg, synthetic=True)
+    assert str(err.value) == f"a design run is already running in {tmp_path / 'a'}"
+    p.open(tmp_path / "a")
+    assert p.run_state()["running"]
+    p.stop_run()
+    st = p.run_state()
+    assert not st["running"] and st["exit"] not in (None, 0) and st["stopped"]
+    p.start_run(tmp_path / "c", cfg, synthetic=True)
+    idle_runs[-1].kill()
+    idle_runs[-1].wait()
+    st = p.run_state()
+    assert st["exit"] not in (None, 0) and not st["stopped"]
 
 
 def test_no_folder_given(tmp_path, monkeypatch, idle_runs):

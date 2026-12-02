@@ -568,15 +568,18 @@ async function poll() {
     const badge = $('runBadge');
     const last = S.rows.filter((q) => !q.skipped).pop();
     const done = last ? last.step + 1 : 0;
-    // a run that another machine writes into the folder: a new step came within ten minutes, or three steps of it
-    S.followed = !r.running && !!r.dir && r.age !== null && r.age < Math.max(600, 3 * (r.per_step || 0)) && done < r.steps;
+    // a run that another machine writes into the folder, where no process of this server has ended: a new step came
+    // within ten minutes, or three steps of it
+    S.followed = !r.running && r.exit === null && !!r.dir && r.age !== null && r.age < Math.max(600, 3 * (r.per_step || 0))
+      && done < r.steps;
     const live = r.running || S.followed;
     const left = live && r.per_step ? `, ${timeText((r.steps - done) * r.per_step)} left` : '';
     S.progress = { left: left.slice(2), written: r.age === null ? null : Date.now() - 1000 * r.age };
     badge.textContent = live ? `${r.running ? 'running' : 'following'}, step ${done} of ${r.steps} `
       + `(${Math.round(100 * done / r.steps)} %)${left}`
-      : r.dir ? (r.exit ? `stopped (exit ${r.exit})` : `step ${done} of ${r.steps}`) : 'no run';
-    badge.className = 'badge' + (live ? ' running' : r.exit ? ' failed' : '');
+      : r.dir ? (r.stopped ? `stopped at step ${done} of ${r.steps}` : r.exit ? `stopped (exit ${r.exit})`
+        : `step ${done} of ${r.steps}`) : 'no run';
+    badge.className = 'badge' + (live ? ' running' : r.exit && !r.stopped ? ' failed' : '');
     $('statusRight').textContent = live ? `design run: step ${done} of ${r.steps}${left}` : '';
     $('btnStop').disabled = !r.running;
     $('btnRun').disabled = r.running;

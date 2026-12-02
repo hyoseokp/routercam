@@ -132,6 +132,7 @@ class Project:
         self.focus = math.inf                               # mm in front of the sensor: the focus of the views
         self.ideal, self.plane = False, False               # the user chose the ideal pupil, the photodiode plane
         self.run_dir, self.proc, self.log = None, None, None
+        self.proc_dir, self.stopped = None, False           # the folder of that process, and whether Stop ended it
         self.jobs, self.solves, self.version = {}, 0, 0
         self.config_version = int(time.time() * 1000)     # raised by configure; a server started later never repeats it
         self.configure(DesignConfig())
@@ -677,12 +678,13 @@ class Project:
                 continue
 
     def run_state(self, since=0):
-        """The rows of history.json from index `since`, the state of the run started from the interface, the seconds
-        since the history brought new rows or, before the first step, since the settings were written (age), and the mean
-        seconds of the last steps (per_step)."""
+        """The rows of history.json from index `since`, the state of the run started from the interface while its folder
+        is open (running, exit, and stopped: ended by stop_run), the seconds since the history brought new rows or, before
+        the first step, since the settings were written (age), and the mean seconds of the last steps (per_step)."""
         with self.lock:
             self.refresh()
-            running = self.proc is not None and self.proc.poll() is None
+            mine = self.proc is not None and self.run_dir is not None and self.run_dir.resolve() == self.proc_dir.resolve()
+            running = mine and self.proc.poll() is None     # the process started here, of the folder that is open
             tail = ""
             if self.run_dir is not None and (self.run_dir / "run.log").exists():
                 with open(self.run_dir / "run.log", "rb") as fh:
@@ -698,7 +700,7 @@ class Project:
                         per_step=sum(took) / len(took) if took else None,
                         rows=self.hist[since:], version=self.version, step=self.step, beta=self.beta,
                         config_version=self.config_version, steps=self.cfg.steps,
-                        exit=None if self.proc is None or running else self.proc.returncode, log=tail)
+                        exit=self.proc.returncode if mine and not running else None, stopped=mine and self.stopped, log=tail)
 
     def start_run(self, out_dir, config, init=0.5, device="cpu", synthetic=False, threads=1, on_filters=False):
         """Start routercam design in a process of its own (or resume the run of out_dir) and watch its folder.  config: fields
@@ -707,7 +709,7 @@ class Project:
         run that is refused writes nothing."""
         with self.lock:
             if self.proc is not None and self.proc.poll() is None:
-                raise ValueError("a design run is already running")
+                raise ValueError(f"a design run is already running in {self.proc_dir}")
             if not str(out_dir).strip():
                 raise ValueError("give an output folder")
             moves = config.get("lens_lr", 0) > 0
@@ -751,7 +753,7 @@ class Project:
             self.proc = subprocess.Popen([sys.executable, "-m", "routercam.cli", "design", str(out / "gui_config.json"), str(out),
                                           "--init", str(init), "--device", device], stdout=self.log,
                                          stderr=subprocess.STDOUT, env=env)
-            self.run_dir = out
+            self.run_dir, self.proc_dir, self.stopped = out, out, False
             self.configure(cfg)
             if not (out / "theta.npz").exists():
                 self.theta = np.full((len(cfg.layers_um), cfg.grid, cfg.grid), float(init), np.float32)
@@ -760,6 +762,7 @@ class Project:
     def stop_run(self):
         with self.lock:
             if self.proc is not None and self.proc.poll() is None:
+                self.stopped = True
                 self.proc.terminate()
                 self.proc.wait(timeout=20)
             if self.log is not None:

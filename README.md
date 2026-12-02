@@ -48,10 +48,10 @@ routercam gui --lens triplet                                # an empty stack beh
   they were laid out for. The properties list the sizes of the lens and its sensor against the ranges of phone cameras.
 * **Pixel at that point, in um.** Every layer of the stack as a solid: the router layers with their shift at this point,
   microlenses, filters with their grid, the anti-reflection layer, silicon and trenches. The stack can be exploded, cut
-  by a section plane and repeated over 3 x 3 unit cells. The plane waves of the pupil are drawn as rays: in air toward
-  the focus of the lens, then refracted at the top of the stack down to the photodiode plane. The beam shown is the one
-  whose chief ray ends at the center of the unit, and the dashed line is that refracted chief ray, along which the
-  layers are moved. Three devices are shown and solved alike: the router pixel, the color-filter pixel, and the router
+  by a section plane and repeated over 3 x 3 unit cells. The plane waves of the pupil are drawn as rays, refracted at
+  the top of the stack down to the photodiode plane; continued in SiO2, they meet at the focus of the lens. The beam
+  shown is the one whose chief ray ends at the center of the unit, and the dashed line is that refracted chief ray,
+  along which the layers are moved. Three devices are shown and solved alike: the router pixel, the color-filter pixel, and the router
   on color filters (the filters and grid of the color-filter pixel on the photodiodes under the router). **Pixel** sets
   the architecture and the photodiode model.
 * **Pupil and solution.** The pupil in direction-sine space, one cell per plane wave, colored by weight, by wavefront

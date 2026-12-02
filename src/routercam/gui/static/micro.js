@@ -1,6 +1,6 @@
 // The pixel at the selected sensor point in um: the layers of the stack as solids, the photodiode plane with the light
-// on it, the silicon, and the plane waves of the pupil as rays: in air toward the focus of the lens, refracted at the top of
-// the stack and on to the photodiode plane.
+// on it, the silicon, and the plane waves of the pupil as rays, refracted at the top of the stack and on to the
+// photodiode plane, which continued in SiO2 meet at the focus of the lens.
 import * as THREE from 'three';
 import { tag, dispose } from './viewport.js';
 
@@ -251,17 +251,19 @@ export class MicroView {
     const pos = [], col = [], below = [], c = new THREE.Color(color);
     const dir = (sx, sy) => new THREE.Vector3(sx, sy, -Math.sqrt(Math.max(1e-9, 1 - sx * sx - sy * sy)));
     // The beam that this pixel receives.  Its chief ray, refracted at the top of the stack, runs along the line on which
-    // the layers are moved and ends at the center of the unit on the photodiode plane; in air the rays meet at the focus
-    // of the lens, the point of that chief ray at the focus height (below the top: where they would meet without the stack).
+    // the layers are moved and ends at the center of the unit on the photodiode plane.  Every ray is refracted at the top
+    // of the stack, and continued in SiO2 the rays meet on that chief ray at the focus height, where the solve puts the
+    // plane waves in phase: the focus of the lens.
     const s = Math.sin(field.cra * Math.PI / 180), az = field.az * Math.PI / 180, [tx, ty] = field.tangent;
     const dc = dir(s * Math.cos(az), s * Math.sin(az));
     const top = new THREE.Vector3(P / 2 - tx * st.height, P / 2 - ty * st.height, zTop);
-    const F = top.clone().addScaledVector(dc, (st.focus + lift - zTop) / dc.z);
+    const run = (d) => 1 / Math.sqrt(Math.max(1e-9, index * index - d.x * d.x - d.y * d.y));   // across per depth in SiO2
+    const up = st.focus - st.height, kc = run(dc);         // the focus above the top of the stack
     const seg = (d) => {                                   // start in air, point on the top, end on the photodiode plane
-      const a = F.clone().addScaledVector(d, (zTop - F.z) / d.z);
-      const b = a.clone().addScaledVector(d, (len + Math.max(0, F.z - zTop)) / d.z);
-      const q = st.height / Math.sqrt(Math.max(1e-9, index * index - d.x * d.x - d.y * d.y));
-      return [b, a, new THREE.Vector3(a.x + d.x * q, a.y + d.y * q, 0)];
+      const k = run(d);
+      const a = new THREE.Vector3(top.x + up * (k * d.x - kc * dc.x), top.y + up * (k * d.y - kc * dc.y), zTop);
+      const b = a.clone().addScaledVector(d, (len + Math.max(0, up)) / d.z);
+      return [b, a, new THREE.Vector3(a.x + k * d.x * st.height, a.y + k * d.y * st.height, 0)];
     };
     field.sx.forEach((sx, n) => {
       const [b, a, e] = seg(dir(sx, field.sy[n]));

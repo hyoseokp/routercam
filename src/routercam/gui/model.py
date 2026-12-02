@@ -765,6 +765,8 @@ class Project:
                                          stderr=subprocess.STDOUT, env=env)
             self.run_dir, self.proc_dir, self.stopped = out, out, False
             self.configure(cfg)
+            if (out / "config.json").exists():              # the settings of the run it resumes, until it writes these
+                self.mtime["config.json"] = (out / "config.json").stat().st_mtime_ns
             if not (out / "theta.npz").exists():
                 self.theta = np.full((len(cfg.layers_um), cfg.grid, cfg.grid), float(init), np.float32)
             self.refresh()

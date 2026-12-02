@@ -292,6 +292,18 @@ def test_run_started_from_the_page(tmp_path, idle_runs):
     assert st["exit"] not in (None, 0) and not st["stopped"] and p.log is None
 
 
+def test_run_resumed_with_other_settings(tmp_path, idle_runs):
+    """Start in the folder of a run resumes it with the settings of the dialog, also before the run has written them over
+    those it had."""
+    p = Project()
+    p.set_optics(None, 3.0)
+    cfg = DesignConfig(layers_um=(0.25, 0.25), grid=32, steps=10)
+    (tmp_path / "config.json").write_text(json.dumps(dataclasses.asdict(cfg)))
+    np.savez(tmp_path / "theta.npz", theta=np.full((2, 32, 32), 0.5, np.float32), a=[1.6, 1.4], step=4, beta=8.0)
+    p.start_run(tmp_path, dict(dataclasses.asdict(cfg), steps=20), synthetic=True)
+    assert p.cfg.steps == 20 and p.run_state()["steps"] == 20 and p.step == 4
+
+
 def test_run_started_with_the_ideal_pupil(tmp_path, idle_runs):
     """Start with the ideal pupil chosen in Optics designs with the ideal pupil, also from the settings of a run behind a
     lens, and the views keep the size of the sensor."""

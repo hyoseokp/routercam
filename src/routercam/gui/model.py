@@ -188,14 +188,14 @@ class Project:
             if self.pixel.dti_depth_um <= 0:
                 self.pixel = dataclasses.replace(self.pixel, dti_depth_um=VIEW_TRENCH_UM)
                 self.cfa_pixel = dataclasses.replace(self.cfa_pixel, dti_depth_um=VIEW_TRENCH_UM)
-        self.lens, self.lens_start, mtime = lens, None, {}
+        self.lens, self.lens_start, self.lens_text, mtime = lens, None, None, {}     # lens_text: lens.json as last read
         if lens is None:                                    # its file or example name, as set_optics takes it
             self.lens_path = ""
         if lens is None and cfg.lens:
             saved, start = self.run_dir / "lens.json" if self.run_dir else None, Path(cfg.lens)
             if saved is not None and saved.exists():        # the lens as the run left it, and the one it started from
                 mtime["lens.json"] = saved.stat().st_mtime_ns
-                self.lens, self.lens_path = Lens.from_json(saved), str(saved)
+                self.lens, self.lens_path, self.lens_text = Lens.from_json(saved), str(saved), saved.read_text()
                 self.lens_start = Lens.from_json(start) if start.exists() else None
             elif start.exists():
                 self.lens, self.lens_path = Lens.from_json(start), cfg.lens
@@ -674,12 +674,14 @@ class Project:
                         self.written = mt / 1e9
                     self.hist = hist
                 elif name == "lens.json":
-                    lens = Lens.from_json(f)
-                    if self.lens_start is None:
-                        self.lens_start = self.lens                    # the lens that the run started from
-                    self.set_lens(lens)
-                    self.lens_path = str(f)
-                    self.version += 1
+                    text = f.read_text()
+                    if text != self.lens_text:                  # a copy of the same lens is no step of the run
+                        lens = Lens.from_json(f)
+                        if self.lens_start is None:
+                            self.lens_start = self.lens                # the lens that the run started from
+                        self.set_lens(lens)
+                        self.lens_path, self.lens_text = str(f), text
+                        self.version += 1
                 else:
                     with np.load(f) as z:
                         theta, a = z["theta"].astype(np.float32), z["a"].astype(float)

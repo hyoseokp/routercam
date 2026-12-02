@@ -524,7 +524,7 @@ def test_run_folder_with_a_cut_file(tmp_path):
 
 def test_lens_that_a_run_moves(tmp_path):
     """A run folder whose run moves the lens: the project shows the lens of lens.json beside the lens that the run started
-    from, and follows lens.json as the run writes it."""
+    from, and follows lens.json as the run writes it, but not a copy of the same lens."""
     run = tmp_path / "run"
     run.mkdir()
     start = lens.example_doublet()
@@ -559,6 +559,10 @@ def test_lens_that_a_run_moves(tmp_path):
         assert p.state()["lens_path"] == str(run / "lens.json")
     v = p.version
     assert p.run_state()["version"] == v                      # an unchanged file is not read again
+    later = (run / "lens.json").stat().st_mtime_ns + 10 ** 9
+    (run / "lens.json").write_text((run / "lens.json").read_text())      # nor a copy of it, as a mirror of the folder makes
+    os.utime(run / "lens.json", ns=(later, later))
+    assert p.run_state()["version"] == v
     q = Project()
     q.open(run)                                               # a finished run: the lens it left, and its start
     g = q.lens_geometry()

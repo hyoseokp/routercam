@@ -235,7 +235,7 @@ def test_run_watched_from_its_folder(tmp_path):
         p.start_run(tmp_path / "run", dict(cfg, design_crops=str(tmp_path / "none.npz")))
     assert not (tmp_path / "run").exists()                                      # a run that is refused writes nothing
     p.start_run(tmp_path / "run", cfg, init=0.5, synthetic=True)
-    v0 = p.version
+    v0, c0 = p.version, p.config_version
     assert p.patterns()["fill"] == pytest.approx([0.5, 0.5], abs=1e-4) and p.run_state()["running"]
     for _ in range(600):
         st = p.run_state()
@@ -246,6 +246,7 @@ def test_run_watched_from_its_folder(tmp_path):
     assert st["exit"] == 0, st["log"]
     assert [r["step"] for r in st["rows"]] == [0, 1] and "score" in st["rows"][-1] and p.run_state(since=1)["rows"] == st["rows"][1:]
     assert p.step == 1 and p.version > v0 and p.theta.shape == (2, 32, 32)
+    assert p.config_version == c0                             # the run wrote its settings as they were: no reload
     q = Project()
     q.set_optics(None, 3.0)
     q.open(tmp_path / "run")

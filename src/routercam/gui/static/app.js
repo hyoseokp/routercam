@@ -762,12 +762,12 @@ $('btnPixel').onclick = () => dialog('dlgPixel', (e) => {
   e.cfa_cf_um.value = c.cf_um;
   e.cfa_grid_width_um.value = c.grid_width_um;
 }, async (e) => {
-  const both = { dti_depth_um: +e.dti_depth_um.value, dti_width_um: +e.dti_width_um.value, si_depth_um: +e.si_depth_um.value,
-    arc: e.arc.checked ? [2.1, 0.065] : null };
-  await api('pixel', { fields: { ...both, spacer_um: +e.spacer_um.value, microlens: e.microlens.checked },
-    photodiode: e.photodiode.value }, true);
-  await api('pixel', { cfa: true, fields: { ...both, ml_height_um: +e.cfa_ml_height_um.value, cf_um: +e.cfa_cf_um.value,
-    grid_width_um: +e.cfa_grid_width_um.value } }, true);
+  const both = { dti_depth_um: +e.dti_depth_um.value, dti_width_um: +e.dti_width_um.value, si_depth_um: +e.si_depth_um.value };
+  const arc = (p) => (e.arc.checked ? p.arc || [2.1, 0.065] : null);   // the layer of the pixel, or that of stacks.ARC
+  await api('pixel', { fields: { ...both, arc: arc(S.state.pixel), spacer_um: +e.spacer_um.value,
+    microlens: e.microlens.checked }, photodiode: e.photodiode.value }, true);
+  await api('pixel', { cfa: true, fields: { ...both, arc: arc(S.state.cfa_pixel), ml_height_um: +e.cfa_ml_height_um.value,
+    cf_um: +e.cfa_cf_um.value, grid_width_um: +e.cfa_grid_width_um.value } }, true);
   if (await reload(false)) status('pixel changed');
 });
 

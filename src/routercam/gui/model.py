@@ -701,13 +701,19 @@ class Project:
     def start_run(self, out_dir, config, init=0.5, device="cpu", synthetic=False, threads=1, on_filters=False):
         """Start routercam design in a process of its own (or resume the run of out_dir) and watch its folder.  config: fields
         of DesignConfig; synthetic: write synthetic crops and filter curves into the folder and design with them;
-        on_filters: design the router on color filters (device_pixel("router_cf")), which needs a silicon photodiode."""
+        on_filters: design the router on color filters (device_pixel("router_cf")), which needs a silicon photodiode.  A
+        run that is refused writes nothing."""
         with self.lock:
             if self.proc is not None and self.proc.poll() is None:
                 raise ValueError("a design run is already running")
             moves = config.get("lens_lr", 0) > 0
             if moves and (self.lens is None or not config.get("lens_variables")):
                 raise ValueError("lens_lr > 0 needs a lens (Optics) and at least one lens variable")
+            if on_filters and config.get("photodiode", "plane") == "plane":
+                raise ValueError("a router on color filters is designed on silicon: photodiode column or volume")
+            for name, f in (("design crops", config.get("design_crops")), ("filters", config.get("filters"))):
+                if not synthetic and (not f or not Path(f).exists()):
+                    raise ValueError(f"{name}: give an existing file or choose the synthetic scenes")
             out = Path(out_dir)
             out.mkdir(parents=True, exist_ok=True)
             d = dict(config)
@@ -715,8 +721,6 @@ class Project:
                 d["design_crops"] = str(scenes.write_synthetic(out / "synthetic_crops.npz", 6))
                 d["filters"] = str(FL.write_synthetic(out / "synthetic_filters.csv"))
             if on_filters:
-                if d.get("photodiode", "plane") == "plane":
-                    raise ValueError("a router on color filters is designed on silicon: photodiode column or volume")
                 px, _ = self.device_pixel("router_cf")
                 names = ("cf_um", "cf_index", "other_losses", "grid_width_um", "grid_index", "gap_um", "spacer_um", "arc")
                 d["pixel"] = {**{k: getattr(px, k) for k in names}, "filters": d.get("filters", "")}
@@ -727,9 +731,6 @@ class Project:
                 d["focus_distance_mm"] = self.focus if math.isfinite(self.focus) else 0.0
                 d.update(lens=str(out / "lens_start.json"), half_diagonal_mm=self.half)
             cfg, _ = config_from(d)
-            for name, f in (("design crops", cfg.design_crops), ("filters", cfg.filters)):
-                if not f or not Path(f).exists():
-                    raise ValueError(f"{name}: give an existing file or choose the synthetic scenes")
             (out / "gui_config.json").write_text(json.dumps(dataclasses.asdict(cfg), indent=1))
             env = dict(os.environ, OMP_NUM_THREADS=str(threads), MKL_NUM_THREADS=str(threads), PYTHONIOENCODING="utf-8",
                        PYTHONPATH=os.pathsep.join(p for p in sys.path if p))

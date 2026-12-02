@@ -213,6 +213,9 @@ def test_run_watched_from_its_folder(tmp_path):
     cfg = dict(layers_um=[0.25, 0.25], grid=32, orders=2, ds=0.2, steps=2, pool=6, eval_stride=27)
     with pytest.raises(ValueError, match="silicon"):
         p.start_run(tmp_path / "run", cfg, synthetic=True, on_filters=True)       # the model of the paper has no filter layer
+    with pytest.raises(ValueError, match="design crops"):
+        p.start_run(tmp_path / "run", dict(cfg, design_crops=str(tmp_path / "none.npz")))
+    assert not (tmp_path / "run").exists()                                      # a run that is refused writes nothing
     p.start_run(tmp_path / "run", cfg, init=0.5, synthetic=True)
     v0 = p.version
     assert p.patterns()["fill"] == pytest.approx([0.5, 0.5], abs=1e-4) and p.run_state()["running"]

@@ -58,6 +58,7 @@ function boxEdges(P, zb, zt, color, opacity) {
   const g = new THREE.EdgesGeometry(new THREE.BoxGeometry(P, P, zt - zb));
   const l = new THREE.LineSegments(g, new THREE.LineBasicMaterial({ color, transparent: true, opacity }));
   l.position.set(P / 2, P / 2, (zb + zt) / 2);
+  Object.assign(l.userData, { color, opacity });          // to return to after a selection
   return l;
 }
 
@@ -395,6 +396,10 @@ export class MicroView {
       g.visible = !this.hidden.has(k);
       g.traverse((o) => {
         if (o.isMesh && o.material.emissive) o.material.emissive.setHex(k === this.selected ? 0x7a3b00 : 0x000000);
+        if (o.isLineSegments) {                             // the edges, all there is of a layer without solids
+          o.material.color.setHex(k === this.selected ? 0xe07b00 : o.userData.color);
+          o.material.opacity = k === this.selected ? 1 : o.userData.opacity;
+        }
       });
     });
     this.clip.constant = this.opt.section ? -this.opt.sectionPos * P : 1e6;

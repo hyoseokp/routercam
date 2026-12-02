@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { CSS2DRenderer, CSS2DObject } from 'three/addons/renderers/CSS2DRenderer.js';
 
+// Whether an object is shown: it and all its parents are visible.
+export const shown = (o) => !o || (o.visible && shown(o.parent));
+
 export function tag(text, cls = '') {
   const el = document.createElement('div');
   el.className = 'tag ' + cls;
@@ -134,13 +137,15 @@ export class Viewport {
     }
   }
 
-  // First object under the pointer among `objects` (recursive), or null.
+  // First object under the pointer among `objects` (recursive) that is drawn there, shown and not cut away by a
+  // clipping plane of its material; or null.
   pick(event, objects) {
     const r = this.renderer.domElement.getBoundingClientRect();
     const p = new THREE.Vector2(((event.clientX - r.left) / r.width) * 2 - 1, -((event.clientY - r.top) / r.height) * 2 + 1);
     const ray = new THREE.Raycaster();
     ray.setFromCamera(p, this.camera);
-    return ray.intersectObjects(objects, true).find((h) => h.object.isMesh && h.object.visible) || null;
+    return ray.intersectObjects(objects, true).find((h) => h.object.isMesh && shown(h.object)
+      && (h.object.material.clippingPlanes || []).every((c) => c.distanceToPoint(h.point) >= 0)) || null;
   }
 
   // Call fn(event) for a click that is not the end of a drag.

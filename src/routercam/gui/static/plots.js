@@ -21,15 +21,18 @@ function setup(canvas) {
   return { g, w, h };
 }
 
+// About n ticks from lo to hi, on a step of 1, 2 or 5 times a power of ten that the list carries as its step.
 function ticks(lo, hi, n = 5) {
   const span = hi - lo || 1, step0 = Math.pow(10, Math.floor(Math.log10(span / n)));
   const step = [1, 2, 5, 10].map((m) => m * step0).find((s) => span / s <= n + 0.5);
   const out = [];
   for (let v = Math.ceil(lo / step - 1e-9) * step; v <= hi + 1e-9 * span; v += step) out.push(Math.abs(v) < 1e-12 ? 0 : v);
+  out.step = step;
   return out;
 }
 
-const fmt = (v) => (Math.abs(v) >= 1e4 || (v !== 0 && Math.abs(v) < 1e-3) ? v.toExponential(0) : String(+v.toPrecision(4)));
+// A tick with the decimals that its step needs, so that no two ticks read the same.
+const fmt = (v, step) => String(+v.toFixed(Math.max(0, -Math.floor(Math.log10(step)))));
 
 // Frame with ticks on all four sides; returns the maps from data to pixels.
 function frame(g, w, h, o) {
@@ -49,14 +52,15 @@ function frame(g, w, h, o) {
   for (const v of xt) {
     const x = Math.round(X(v)) + 0.5;
     g.beginPath(); g.moveTo(x, y0); g.lineTo(x, y0 - 4); g.moveTo(x, y1); g.lineTo(x, y1 + 4); g.stroke();
-    g.fillText(fmt(v), x, y0 + 3);
+    g.fillText(fmt(v, xt.step), x, y0 + 3);
   }
   g.textAlign = 'right';
   g.textBaseline = 'middle';
-  for (const v of ticks(o.ymin, o.ymax, 5)) {
+  const yt = ticks(o.ymin, o.ymax, 5);
+  for (const v of yt) {
     const y = Math.round(Y(v)) + 0.5;
     g.beginPath(); g.moveTo(x0, y); g.lineTo(x0 + 4, y); g.moveTo(x1, y); g.lineTo(x1 - 4, y); g.stroke();
-    g.fillText(fmt(v), x0 - 4, y);
+    g.fillText(fmt(v, yt.step), x0 - 4, y);
   }
   g.textAlign = 'center';
   g.textBaseline = 'bottom';

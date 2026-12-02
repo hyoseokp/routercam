@@ -21,7 +21,7 @@ const rad = Math.PI / 180;
 
 const S = {
   state: null, geo: null, sel: { x: 0, y: 0 }, j: 4, wave: -1, layer: -1, device: 'router', field: null, stack: null,
-  sols: {}, patterns: null, rows: [], runDir: null, running: false, version: -1, solving: false, hidden: {},
+  sols: {}, patterns: null, rows: [], runDir: null, running: false, version: -1, solving: false, hidden: {}, misses: 0,
 };
 
 async function api(name, params, post = false) {
@@ -561,8 +561,20 @@ function showLog(text) {
 }
 
 async function poll() {
+  let r;
   try {
-    const r = await api('run', { since: S.rows.length });
+    r = await api('run', { since: S.rows.length });
+  } catch (e) {                                       // a refused connection: three in a row, and the server has stopped
+    if (!(e instanceof TypeError)) return fail(e);
+    if (++S.misses >= 3) {
+      $('runBadge').textContent = 'no answer from the server';
+      $('runBadge').className = 'badge failed';
+      $('statusRight').textContent = '';
+    }
+    return;
+  }
+  S.misses = 0;
+  try {
     if (r.dir !== S.runDir || r.config_version !== S.state.config_version) {    // another folder or new settings
       await reload(false);
       return poll();
@@ -610,7 +622,7 @@ async function poll() {
       tree();
       if ($('autoSolve').checked && !S.solving && S.running) solve();
     }
-  } catch (e) { /* the server may be busy; the next poll tries again */ }
+  } catch (e) { fail(e); }
 }
 
 // ---- dialogs

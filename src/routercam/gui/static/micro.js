@@ -74,8 +74,10 @@ export class MicroView {
     this.cut = new THREE.Group();           // faces of the materials in the section plane
     vp.scene.add(this.cell, this.copies, this.base, this.beam, this.cut);
     this.groups = [];
+    this.sites = [];                        // labels of the four sites
     this.selected = -1;
     this.wave = -1;
+    vp.controls.addEventListener('change', () => this.showSites());
     const tip = this.tip = vp.el.querySelector('.tip');
     vp.renderer.domElement.addEventListener('pointermove', (e) => {
       if (e.buttons) {                                      // the view is dragged: no tip, and no ray cast
@@ -192,15 +194,26 @@ export class MicroView {
       block.position.set(P / 2, P / 2, -trench - depth / 2 - 0.004);
       this.base.add(block);
     }
-    for (const [name, fx, fy] of SITE) {
+    this.sites = SITE.map(([name, fx, fy]) => {
       const t = tag(name, 'site');
       t.position.set(fx * P, fy * P, 0.01);
       this.base.add(t);
-    }
+      return t;
+    });
+    this.showSites();
     const lab = tag(st.silicon ? `silicon photodiodes, ${st.si_depth} um` : 'photodiode plane, SiO2 below');
     lab.position.set(P * 1.02, 0, st.silicon ? -depth / 2 : 0);
     this.base.add(lab);
     if (this.map) this.setMap(this.map.data, this.map.max, this.map.color);
+  }
+
+  // Seen along x or along y the site labels lie pairwise on one spot: of each pair only the near one is shown.
+  showSites() {
+    const d = this.vp.camera.position.clone().sub(this.vp.controls.target).normalize();
+    this.sites.forEach((t, k) => {
+      const [, fx, fy] = SITE[k];
+      t.visible = !(Math.abs(d.y) > 0.99 && (fy - 0.5) * d.y < 0) && !(Math.abs(d.x) > 0.99 && (fx - 0.5) * d.x < 0);
+    });
   }
 
   siteTexture() {

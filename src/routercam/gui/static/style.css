@@ -50,9 +50,8 @@ aside#right { border-right: 0; border-left: 1px solid var(--line); width: 262px;
 #props td:first-child { color: var(--dim); width: 46%; }
 #props table.surf th { text-align: left; font-weight: 400; color: var(--dim); padding: 2px 4px; }
 #props table.surf td { padding: 2px 4px; }
-#props table.surf td:first-child { width: auto; white-space: nowrap; }
+#props table.surf td:first-child { width: auto; }
 #props .was { color: var(--dim); }
-#props table.surf td:first-child { white-space: normal; }
 #props tr.out td { color: #b3261e; }
 #props h4 { margin: 8px 8px 3px; font-size: 12px; }
 #props .note { margin: 6px 8px; color: #8a5a00; }

@@ -8,7 +8,7 @@ export function wlColor(nm) {
   return [r, g, b];
 }
 
-export const css = ([r, g, b], a = 1) => `rgba(${Math.round(255 * r)}, ${Math.round(255 * g)}, ${Math.round(255 * b)}, ${a})`;
+export const css = ([r, g, b]) => `rgb(${Math.round(255 * r)}, ${Math.round(255 * g)}, ${Math.round(255 * b)})`;
 
 function setup(canvas) {
   const r = window.devicePixelRatio || 1, w = canvas.clientWidth, h = canvas.clientHeight;
@@ -35,8 +35,7 @@ const fmt = (v) => (Math.abs(v) >= 1e4 || (v !== 0 && Math.abs(v) < 1e-3) ? v.to
 function frame(g, w, h, o) {
   const L = 46, R = 10, T = o.title ? 20 : 8, B = 30;
   const x0 = L, x1 = w - R, y0 = h - B, y1 = T;
-  const lx = (v) => (o.xlog ? Math.log10(v) : v);
-  const X = (v) => x0 + (lx(v) - lx(o.xmin)) / (lx(o.xmax) - lx(o.xmin) || 1) * (x1 - x0);
+  const X = (v) => x0 + (v - o.xmin) / (o.xmax - o.xmin || 1) * (x1 - x0);
   const Y = (v) => y0 + (v - o.ymin) / (o.ymax - o.ymin || 1) * (y1 - y0);
   g.fillStyle = '#fff';
   g.fillRect(x0, y1, x1 - x0, y0 - y1);
@@ -44,8 +43,7 @@ function frame(g, w, h, o) {
   g.fillStyle = '#1f2933';
   g.lineWidth = 1;
   g.strokeRect(x0 + 0.5, y1 + 0.5, x1 - x0, y0 - y1);
-  const xt = o.xticks || (o.xlog ? ticks(lx(o.xmin), lx(o.xmax), 6).filter(Number.isInteger).map((e) => 10 ** e)
-    : ticks(o.xmin, o.xmax, 6));
+  const xt = o.xticks || ticks(o.xmin, o.xmax, 6);
   g.textAlign = 'center';
   g.textBaseline = 'top';
   for (const v of xt) {
@@ -76,7 +74,7 @@ function frame(g, w, h, o) {
   return { X, Y, x0, x1, y0, y1 };
 }
 
-// series: [{x, y, color, label, dash, marker}]; options: xlabel, ylabel, title, xlog, ymin, ymax, xmin, xmax, zero.
+// series: [{x, y, color, label, dash, marker}]; options: xlabel, ylabel, title, ymin, ymax, xmin, xmax, zero.
 export function lines(canvas, series, o = {}) {
   if (canvas.clientWidth < 90 || canvas.clientHeight < 60) return;         // a hidden tab
   const { g, w, h } = setup(canvas);
@@ -139,7 +137,7 @@ export function lines(canvas, series, o = {}) {
 
 // The plane waves of a pupil as cells of the grid in direction-sine space.  colors: one css color per plane wave.
 // Returns a function (event) -> index of the plane wave under the pointer, or -1.
-export function pupil(canvas, field, colors, selected = -1, note = '') {
+export function pupil(canvas, field, colors, selected = -1) {
   if (canvas.clientWidth < 90 || canvas.clientHeight < 90) return null;    // a hidden tab
   const { g, w, h } = setup(canvas);
   const s = Math.sin(field.cra * Math.PI / 180), az = field.az * Math.PI / 180;
@@ -173,7 +171,6 @@ export function pupil(canvas, field, colors, selected = -1, note = '') {
     g.strokeRect(f.X(field.sx[selected]) - c - 1, f.Y(field.sy[selected]) - c - 1, 2 * c + 2, 2 * c + 2);
   }
   g.restore();
-  if (note) { g.fillStyle = '#6b7682'; g.textAlign = 'left'; g.textBaseline = 'top'; g.fillText(note, f.x0 + 4, f.y1 + 3); }
   return (e) => {
     const r = canvas.getBoundingClientRect(), px = e.clientX - r.left, py = e.clientY - r.top;
     let best = -1, d = 1e9;

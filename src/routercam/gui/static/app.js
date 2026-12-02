@@ -365,7 +365,7 @@ function drawPupil() {
     note = mode === 'T' ? `counted share at ${wl()} nm, up to ${m.toFixed(2)}`
       : `red, green, blue: the share on R, G2 + G1, B at ${wl()} nm`;
   }
-  S.pupilHit = PL.pupil($('pupilCanvas'), f, colors, S.wave, '');
+  S.pupilHit = PL.pupil($('pupilCanvas'), f, colors, S.wave);
   let info = `${f.n} plane waves on a grid of ${f.ds} in direction sine\nchief ray ${S.field.cra.toFixed(2)} deg, azimuth `
     + `${S.field.az.toFixed(1)} deg\nrelative illumination ${S.field.illumination.toFixed(3)}\n${note}`;
   if (f.opd_rms) info += `\nwavefront error ${f.opd_rms[S.j].toFixed(3)} waves rms at ${wl()} nm`;

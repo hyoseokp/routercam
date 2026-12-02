@@ -562,7 +562,7 @@ def test_lens_that_a_run_moves(tmp_path):
     assert q.half == 1.0 and q.lens_geometry()["start"]["efl"] == pytest.approx(efl0)
     q.set_optics("triplet")
     assert "start" not in q.lens_geometry()
-    with pytest.raises(ValueError, match="lens_lr"):          # the ideal pupil has no lens variables
+    with pytest.raises(ValueError, match="learning rate"):    # the ideal pupil has no lens variables
         r = Project()
         r.set_optics(None)
         r.start_run(tmp_path / "none", dict(lens_lr=1e-4, lens_variables=["curvature"]))

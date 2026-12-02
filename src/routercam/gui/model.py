@@ -734,9 +734,10 @@ class Project:
                 raise ValueError("give an output folder")
             moves = config.get("lens_lr", 0) > 0
             if moves and (self.lens is None or not config.get("lens_variables")):
-                raise ValueError("lens_lr > 0 needs a lens (Optics) and at least one lens variable")
+                raise ValueError("a lens learning rate above zero needs a lens (Optics) and at least one of curvatures, "
+                                 "thicknesses, conic constants or aspheres")
             if on_filters and config.get("photodiode", "plane") == "plane":
-                raise ValueError("a router on color filters is designed on silicon: photodiode column or volume")
+                raise ValueError("a router on color filters is designed on silicon: choose a silicon photodiode")
             for name, f in (("design crops", config.get("design_crops")), ("filters", config.get("filters"))):
                 if not synthetic and (not f or not Path(f).exists()):
                     raise ValueError(f"{name}: give an existing file or choose the synthetic scenes")

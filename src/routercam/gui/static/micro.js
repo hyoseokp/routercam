@@ -78,6 +78,10 @@ export class MicroView {
     this.wave = -1;
     const tip = this.tip = vp.el.querySelector('.tip');
     vp.renderer.domElement.addEventListener('pointermove', (e) => {
+      if (e.buttons) {                                      // the view is dragged: no tip, and no ray cast
+        tip.style.display = 'none';
+        return;
+      }
       const hit = vp.pick(e, this.groups);
       let o = hit && hit.object;
       while (o && o.userData.layer === undefined) o = o.parent;

@@ -273,6 +273,10 @@ def test_server(project):
         with pytest.raises(urllib.error.HTTPError) as err:                 # a page of another site may not post
             urllib.request.urlopen(other)
         assert err.value.code == 403
+        project.patterns = lambda: [][0]
+        with pytest.raises(urllib.error.HTTPError) as err:                 # any error of the model is answered
+            get("/api/patterns")
+        assert err.value.code == 400 and json.loads(err.value.read())["error"].startswith("IndexError")
     finally:
         httpd.shutdown()
         httpd.server_close()

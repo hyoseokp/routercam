@@ -139,7 +139,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(404, b'{"error": "unknown request"}')
         try:
             out = ROUTES[name](self.project, q)
-        except (ValueError, RuntimeError, OSError, KeyError, TypeError) as ex:
+        except Exception as ex:
             return self.reply(400, json.dumps(dict(error=f"{type(ex).__name__}: {ex}"[:400])).encode())
         self.reply(200, json.dumps(clean(out)).encode())
 

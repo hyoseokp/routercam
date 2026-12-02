@@ -199,8 +199,11 @@ def main(argv=None):
         project = Project()
         if args.path:
             project.open(args.path, _layers(args.layers) if args.layers else None)
-        if args.lens or args.half_diagonal:
+        if args.lens:
             project.set_optics(args.lens, args.half_diagonal)
+        elif args.half_diagonal:                            # the lens of the views on a sensor of that size
+            project.half = args.half_diagonal
+            project.set_lens(project.lens)
         serve(project, args.port, not args.no_browser)
     return 0
 

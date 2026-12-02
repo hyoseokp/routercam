@@ -241,16 +241,27 @@ def test_run_watched_from_its_folder(tmp_path):
 
 
 def test_run_folder_that_does_not_load(tmp_path):
-    """A run folder whose settings do not load (unknown fields, a file being written) leaves the project as it was, and
-    a path that does not exist is refused in plain words."""
+    """A run folder whose settings do not load (a file being written) leaves the project as it was, and a path that does
+    not exist is refused in plain words."""
     p = Project()
-    for text, error in (('{"layers_um": [0.25], "unknown": 1}', TypeError), ('{"layers_um": [0.2', ValueError)):
-        (tmp_path / "config.json").write_text(text)
-        with pytest.raises(error):
-            p.open(tmp_path)
-        assert p.run_dir is None and p.run_state()["dir"] is None
+    (tmp_path / "config.json").write_text('{"layers_um": [0.2')
+    with pytest.raises(ValueError):
+        p.open(tmp_path)
+    assert p.run_dir is None and p.run_state()["dir"] is None
     with pytest.raises(ValueError, match="no such run folder or design file"):
         p.open(tmp_path / "rn")
+
+
+def test_run_folder_of_another_version(tmp_path):
+    """A run folder written by another version of the package opens: the settings that this version does not know, also
+    those of a pixel, are left out and named."""
+    d = dataclasses.asdict(DesignConfig(layers_um=(0.25, 0.25), grid=32, steps=7))
+    d.update(field_order="cycle", pixel=dict(gap_um=0.2, sparkle=1.0))
+    (tmp_path / "config.json").write_text(json.dumps(d))
+    p = Project()
+    p.open(tmp_path)
+    assert p.cfg.steps == 7 and p.pixel.gap_um == 0.2
+    assert p.state()["notes"][0] == "settings of another version of routercam, left out: field_order, pixel.sparkle"
 
 
 def test_run_folder_with_a_cut_file(tmp_path):

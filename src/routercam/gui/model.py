@@ -52,6 +52,7 @@ from ..transfer import SITES
 
 ASPECT = (0.8, 0.6)            # half width and half height of a 4:3 sensor over its half diagonal
 PIXEL_FIELDS = {f.name for f in dataclasses.fields(stacks.Pixel)}
+CONFIG_FIELDS = {f.name for f in dataclasses.fields(DesignConfig)}
 EXAMPLE_LENSES = {"phone": (example_phone, 3.83), "triplet": (example_triplet, 1.8),
                   "doublet": (example_doublet, 0.5)}     # with a half diagonal, mm
 VIEW_TRENCH_UM = 2.0           # depth of the trenches of the silicon pixel that the views show by default
@@ -67,8 +68,15 @@ def b64(a, dtype):
 
 
 def config_from(d):
-    """DesignConfig from a dict read from JSON (lists become tuples)."""
-    return DesignConfig(**{k: tuple(v) if isinstance(v, list) else v for k, v in d.items()})
+    """DesignConfig from a dict read from JSON (lists become tuples), and the keys of it and of its pixels that it leaves
+    out because DesignConfig or stacks.Pixel lacks them: settings of another version of the package."""
+    left = sorted(d.keys() - CONFIG_FIELDS)
+    d = {k: tuple(v) if isinstance(v, list) else v for k, v in d.items() if k in CONFIG_FIELDS}
+    for name in ("pixel", "cfa_pixel"):
+        if isinstance(d.get(name), dict):
+            left += [f"{name}.{k}" for k in sorted(d[name].keys() - PIXEL_FIELDS)]
+            d[name] = {k: v for k, v in d[name].items() if k in PIXEL_FIELDS}
+    return DesignConfig(**d), left
 
 
 def stop_samples(radius):
@@ -133,9 +141,12 @@ class Project:
 
     # ---- what is open
 
-    def configure(self, cfg, lens=None):
-        """Take the settings cfg: pixel, color-filter pixel, filters, optics; the design becomes an empty stack."""
+    def configure(self, cfg, lens=None, left=()):
+        """Take the settings cfg: pixel, color-filter pixel, filters, optics; the design becomes an empty stack.  left: the
+        settings of another version of the package that config_from left out, named in a note."""
         self.cfg, self.const, self.notes = cfg, load_constants(cfg.pixel_um), []
+        if left:
+            self.notes.append(f"settings of another version of routercam, left out: {', '.join(left)}")
         if cfg.filters and Path(cfg.filters).exists():
             self.filters = FL.load_filters(cfg.filters)
         else:
@@ -193,9 +204,9 @@ class Project:
             if path.is_dir():
                 if not (path / "config.json").exists():
                     raise ValueError(f"{path} is not a design run (no config.json)")
-                cfg = config_from(json.loads((path / "config.json").read_text()))
+                cfg, left = config_from(json.loads((path / "config.json").read_text()))
                 self.run_dir = path
-                self.configure(cfg)
+                self.configure(cfg, left=left)
                 self.refresh()
                 return
             with np.load(path) as z:
@@ -673,7 +684,7 @@ class Project:
                     self.lens.to_json(start)
                 d["focus_distance_mm"] = self.focus if math.isfinite(self.focus) else 0.0
                 d.update(lens=str(out / "lens_start.json"), half_diagonal_mm=self.half)
-            cfg = config_from(d)
+            cfg, _ = config_from(d)
             for name, f in (("design crops", cfg.design_crops), ("filters", cfg.filters)):
                 if not f or not Path(f).exists():
                     raise ValueError(f"{name}: give an existing file or choose the synthetic scenes")

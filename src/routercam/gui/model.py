@@ -382,7 +382,8 @@ class Project:
             if self.lens is not None and not c.lens:
                 notes.append(f"optics of the views: {self.lens.name or 'lens'}; the settings have the ideal pupil")
             if c.photodiode == "plane" and self.photodiode != "plane":
-                kind = {"column": "with ideal isolation", "volume": "without isolation", "dti": "with trenches"}
+                kind = {"column": "with ideal isolation", "volume": "without isolation",
+                        "dti": "with trenches" if self.pixel.dti_depth_um > 0 else "without isolation"}
                 notes.append(f"pixel of the views: silicon photodiodes {kind[self.photodiode]}; the settings have the "
                              "photodiode plane")
             return dict(config={k: v for k, v in dataclasses.asdict(c).items()}, wavelengths=list(WAVELENGTHS_NM),

@@ -84,7 +84,7 @@ def test_views_of_a_sensor_point(project):
         p.set_pixel(dict(dti_depth_um=1.0), photodiode=mode)
         assert [l["kind"] for l in p.stack(x, y)["layers"]] == ["router", "router", "spacer"] + below
     p.set_pixel(dict(dti_depth_um=0.0))                       # trenches of no depth: the model that the solve takes
-    assert p.stack(x, y)["photodiode"] == "volume"
+    assert p.stack(x, y)["photodiode"] == "volume" and "photodiodes without isolation" in p.state()["notes"][-1]
     p.mask[1] = False                                         # a layer without SiN
     assert [l["fill"] for l in p.stack(x, y)["layers"][:2]] == pytest.approx([p.mask[0].mean(), 0.0])
 

@@ -287,6 +287,7 @@ export class MicroView {
       return [b, a, new THREE.Vector3(a.x + k * d.x * st.height, a.y + k * d.y * st.height, 0)];
     };
     field.sx.forEach((sx, n) => {
+      if (n === wave) return;                              // the selected plane wave is drawn on its own, in magenta
       const [b, a, e] = seg(dir(sx, field.sy[n]));
       const w = 0.25 + 0.75 * field.weights[n] / wmax;
       pos.push(b.x, b.y, b.z, a.x, a.y, a.z);

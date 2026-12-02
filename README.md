@@ -69,8 +69,9 @@ routercam gui runs/r17 --port 8766                          # a second run besid
   takes 10 to 20 seconds per step on one CPU thread. With a lens learning rate above zero the run changes the lens of
   the project together with the router, and the page follows the lens as well: its elements, rays and pupil, the lens at
   the start of the run as a dashed outline, every surface beside its value at the start, and the change of the focal
-  length and the f-number against the step. A run started from the page stops with the server, and Start in the same
-  folder resumes it.
+  length and the f-number against the step. For a run that moves the lens focus above the router or the gap under it,
+  the page plots those heights against the step. A run started from the page stops with the server, and Start in the
+  same folder resumes it.
 
 <table>
 <tr>

@@ -19,6 +19,7 @@ const clockText = (t) => {                     // clock time of the moment t (ms
 const floats = (b64) => new Float32Array(bytes(b64).buffer);
 const rad = Math.PI / 180;
 const pathOf = (text) => text.trim().replace(/^"(.*)"$/, '$1');   // a path as typed, or in the quotes of the file manager
+const xyText = (x, y, d = 2) => [x, y].map((v) => (+v.toFixed(d) || 0).toFixed(d)).join(', ');   // a point, never -0.00
 
 const S = {
   state: null, geo: null, sel: { x: 0, y: 0 }, j: 4, wave: -1, layer: -1, device: 'router', field: null, stack: null,
@@ -145,18 +146,18 @@ async function reload(fit = true) {
 // Select the sensor point (x, y) mm; false when it failed, with the error in the status line.  The status line tells the
 // selection, unless a solve is running.
 async function select(x, y, fit = false) {
-  if (!S.solving) status(`selecting ${x.toFixed(2)}, ${y.toFixed(2)} mm`);
+  if (!S.solving) status(`selecting ${xyText(x, y)} mm`);
   try {
     const q = { x, y };
     const [field, rays, stack] = await Promise.all([api('field', q), api('rays', { ...q, wl: wl() }),
       api('stack', { ...q, device: S.device })]);
     Object.assign(S, { sel: { x, y }, field, stack, wave: -1 });
-    const label = `${x.toFixed(2)}, ${y.toFixed(2)} mm, chief ray ${field.cra.toFixed(1)} deg`;
+    const label = `${xyText(x, y)} mm, chief ray ${field.cra.toFixed(1)} deg`;
     macro.setSelection(x, y, label);
     macro.setRays(rays, color3());
     const box = micro.setStack(stack);
     if (fit) microVp.fit(box, microVp.views.iso);
-    $('microTitle').textContent = `${DEVICE[S.device]} at ${x.toFixed(2)}, ${y.toFixed(2)} mm`;
+    $('microTitle').textContent = `${DEVICE[S.device]} at ${xyText(x, y)} mm`;
     showLight();
     draw();
     if (!S.solving) status(`selected ${label}`);
@@ -236,7 +237,7 @@ async function solve() {
   S.solving = true;
   $('btnSolve').textContent = 'Cancel';
   const device = S.device, { x, y } = S.sel;
-  status(`solving: ${DEVICE[device].toLowerCase()} at ${x.toFixed(2)}, ${y.toFixed(2)} mm`);
+  status(`solving: ${DEVICE[device].toLowerCase()} at ${xyText(x, y)} mm`);
   progress(0);
   try {
     const { id } = await api('solve', { x, y, orders, ds, device, compute: $('compute').value }, true);
@@ -346,7 +347,7 @@ function drawSpectrum() {
     series.push({ x: [], y: [], color: '#6b7682', dash: DASH[d], label: DEVICE[d].toLowerCase() });
   }
   PL.lines($('spectrumCanvas'), series, { xlabel: 'wavelength (nm)', ylabel: 'electrons per photon on the unit cell', ymin: 0,
-    title: s ? `photodiode response at ${S.sel.x.toFixed(2)}, ${S.sel.y.toFixed(2)} mm (${s.photodiode} model)` : '',
+    title: s ? `photodiode response at ${xyText(S.sel.x, S.sel.y)} mm (${s.photodiode} model)` : '',
     empty: 'Solve to see the spectral response of the four photodiodes' });
   PL.lines($('filterCanvas'), ['R', 'G', 'B'].map((name, c) => ({ x, y: S.state.filters[c], label: name, marker: true,
     color: [SITE_COLOR[0], SITE_COLOR[1], SITE_COLOR[3]][c] })), { xlabel: 'wavelength (nm)', ylabel: 'transmission',
@@ -527,7 +528,7 @@ function props() {
   const laid = Math.abs(f.shift_cra - f.cra) > 0.005 ? ` (layers laid out for ${f.shift_cra.toFixed(2)})` : '';
   const was = (v, v0, digits) => v.toFixed(digits) + (g0 ? ` <span class="was">(start ${v0.toFixed(digits)})</span>` : '');
   let html = S.state.notes.map((n) => `<div class="note">${n}</div>`).join('');
-  html += rowsOf('Sensor point', [['position', `${S.sel.x.toFixed(3)}, ${S.sel.y.toFixed(3)} mm`],
+  html += rowsOf('Sensor point', [['position', `${xyText(S.sel.x, S.sel.y, 3)} mm`],
     ['image height', `${Math.hypot(S.sel.x, S.sel.y).toFixed(3)} mm`], ['chief-ray angle', `${f.cra.toFixed(2)} deg${laid}`],
     ['azimuth', `${f.az.toFixed(1)} deg`], ['relative illumination', f.illumination.toFixed(3)],
     ['plane waves', `${f.n} (grid ${f.ds})`],

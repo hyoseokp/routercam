@@ -6,8 +6,8 @@
   routercam metrics H_router_0.npz H_cfa_0.npz --chart CHART.csv [--noise full_well=6000,prnu=0.01,adc_gain=0.25,adc_bits=14]
   routercam lens LENS.json [--elements 5] [--half-diagonal 3] [--fno 2] [--half-field 38] [--steps 600] [--start LENS.json]
             [--surfaces SURFACES.json]
-  routercam gui [RUN_DIR | DESIGN.npz] [--layers 0.25x16] [--lens LENS.json | triplet | doublet] [--half-diagonal 3] [--port 8765]
-            [--threads N]
+  routercam gui [RUN_DIR | DESIGN.npz] [--layers 0.25x16] [--lens LENS.json | phone | triplet | doublet]
+            [--half-diagonal 3] [--port 8765] [--threads N] [--no-browser]
 """
 from __future__ import annotations
 
@@ -92,11 +92,14 @@ def main(argv=None):
     u = sub.add_parser("gui", help="graphical interface in the browser: lens, sensor, pixel, pupil and a design run")
     u.add_argument("path", nargs="?", default=None,
                    help="run folder of routercam design (it may be running), or a design file (mask and a, or theta)")
-    u.add_argument("--layers", default=None, help="layer thicknesses of a design file, as for evaluate")
+    u.add_argument("--layers", default=None,
+                   help="layer thicknesses of a design file in um, top first: 0.25x16 or 0.25,0.5,...")
     u.add_argument("--lens", default=None,
-                   help="JSON prescription of a lens, or triplet or doublet for the examples of routercam.lens")
-    u.add_argument("--half-diagonal", type=float, default=None, help="half diagonal of the sensor, mm")
-    u.add_argument("--port", type=int, default=8765)
+                   help="JSON prescription of a lens, or phone, triplet or doublet for the examples of routercam.lens "
+                        "(default: the lens of the run, else phone)")
+    u.add_argument("--half-diagonal", type=float, default=None,
+                   help="half diagonal of the sensor, mm (default: that of the example lens or of the run)")
+    u.add_argument("--port", type=int, default=8765, help="port of the page on 127.0.0.1 (default: 8765)")
     u.add_argument("--threads", type=int, default=None,
                    help="CPU threads of the solver that the page runs (default: half of the logical processors, at most 4)")
     u.add_argument("--no-browser", action="store_true", help="do not open the page in the browser")

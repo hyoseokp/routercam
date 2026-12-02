@@ -222,9 +222,9 @@ class Project:
                 self.a = np.asarray(a, float)
 
     def set_optics(self, lens_path=None, half_mm=None):
-        """Another lens (a JSON prescription, "triplet" or "doublet" for the examples of routercam.lens, "" or None for the
-        ideal pupil) and sensor size (half diagonal in mm).  A lens that the views cannot take leaves the optics as they
-        were."""
+        """Another lens (a JSON prescription, "phone", "triplet" or "doublet" for the examples of routercam.lens, "" or
+        None for the ideal pupil) and sensor size (half diagonal in mm).  A lens that the views cannot take leaves the
+        optics as they were."""
         with self.lock:
             before = self.lens, self.half, self.lens_start, self.focus, self.ideal
             if lens_path in EXAMPLE_LENSES:

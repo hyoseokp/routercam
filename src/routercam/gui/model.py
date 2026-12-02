@@ -742,6 +742,8 @@ class Project:
                 px, _ = self.device_pixel("router_cf")
                 names = ("cf_um", "cf_index", "other_losses", "grid_width_um", "grid_index", "gap_um", "spacer_um", "arc")
                 d["pixel"] = {**{k: getattr(px, k) for k in names}, "filters": d.get("filters", "")}
+            elif self.pixel.filters is None:                # the router pixel, at the distance to the photodiodes of Pixel
+                d["spacer_um"] = self.pixel.spacer_um
             if self.lens is not None:                      # the lens of the project, as a file the run reads
                 start = out / "lens_start.json"
                 if not (moves and start.exists() and (out / "lens.json").exists()):   # a resumed run keeps its start

@@ -309,6 +309,16 @@ def test_run_started_with_the_ideal_pupil(tmp_path, idle_runs):
     assert p.lens is None and p.half == 2.0
 
 
+def test_run_started_with_the_pixel_of_the_views(tmp_path, idle_runs):
+    """Start designs the router pixel at the distance from the router to the photodiodes set in Pixel, and the views keep
+    it."""
+    p = Project()
+    p.set_optics(None, 3.0)
+    p.set_pixel(dict(spacer_um=1.0))
+    p.start_run(tmp_path / "run", dict(p.state()["config"], pixel={}, steps=1), synthetic=True)
+    assert json.loads((tmp_path / "run" / "gui_config.json").read_text())["spacer_um"] == 1.0 and p.pixel.spacer_um == 1.0
+
+
 def test_no_folder_given(tmp_path, monkeypatch, idle_runs):
     """An empty output folder or path is refused, not taken for the working directory of the server."""
     monkeypatch.chdir(tmp_path)

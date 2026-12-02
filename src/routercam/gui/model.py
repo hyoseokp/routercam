@@ -245,6 +245,9 @@ class Project:
                     self.configure(cfg, left=left)
                     self.refresh()
                 return
+            with open(path, "rb") as fh:                    # an npz is a zip file, unlike JSON, text or npy
+                if fh.read(2) not in (b"", b"PK"):          # an empty file: refused below, as a cut one
+                    raise ValueError(f"{path} is not a design file (npz with mask or theta)")
             try:
                 with np.load(path) as z:
                     key = "mask" if "mask" in z.files else "theta"

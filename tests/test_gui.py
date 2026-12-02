@@ -389,7 +389,7 @@ def test_start_in_the_folder_of_another_run(tmp_path, idle_runs):
 
 def test_run_folder_that_does_not_load(tmp_path):
     """A run folder whose settings or lens do not load (a file being written) leaves the project as it was, and a path
-    that does not exist or a design file that is empty or cut is refused in plain words."""
+    that does not exist, a file of another kind or a design file that is empty or cut is refused in plain words."""
     p = Project()
     (tmp_path / "config.json").write_text('{"layers_um": [0.2')
     with pytest.raises(ValueError):
@@ -405,6 +405,10 @@ def test_run_folder_that_does_not_load(tmp_path):
     assert (p.cfg, p.lens, p.half, p.notes, p.version) == before and p.run_dir is None and p.run_state()["dir"] is None
     with pytest.raises(ValueError, match="no such run folder or design file"):
         p.open(tmp_path / "rn")
+    np.save(tmp_path / "mask.npy", np.zeros((2, 32, 32), bool))
+    for other in (tmp_path / "config.json", tmp_path / "mask.npy"):        # the settings of a run, or an npy array
+        with pytest.raises(ValueError, match=r"is not a design file \(npz with mask or theta\)"):
+            p.open(other)
     np.savez(tmp_path / "whole.npz", mask=np.zeros((2, 32, 32), bool), a=[1.6, 1.4])
     data = (tmp_path / "whole.npz").read_bytes()
     for cut in (b"", data[:len(data) // 2]):                  # a design file empty, or cut as a run writes it

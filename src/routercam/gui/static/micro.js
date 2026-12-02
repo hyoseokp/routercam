@@ -8,7 +8,7 @@ export const MATERIAL = {
   'SiN': { color: 0x2c7fb8 }, 'SiO2': { ghost: true, color: 0x9db7c9 }, 'air': { skip: true },
   'polymer': { color: 0xe9d98a, opacity: 0.6 }, 'dye R': { color: 0xd4443c, opacity: 0.85 },
   'dye G': { color: 0x3aa655, opacity: 0.85 }, 'dye B': { color: 0x3a5fd0, opacity: 0.85 }, 'grid': { color: 0x262b31 },
-  'ARC': { color: 0x8a63c2 }, 'Si': { color: 0x858c95 }, 'trench': { color: 0xd9b24c },
+  'ARC': { color: 0x8a63c2, opacity: 0.35 }, 'Si': { color: 0x858c95 }, 'trench': { color: 0xd9b24c },
 };
 const SITE = [['R', 0.25, 0.25, 0xc8463e], ['G2', 0.75, 0.25, 0x3f9e58], ['G1', 0.25, 0.75, 0x3f9e58],
   ['B', 0.75, 0.75, 0x3c62c8]];

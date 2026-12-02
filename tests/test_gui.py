@@ -241,13 +241,21 @@ def test_run_watched_from_its_folder(tmp_path):
 
 
 def test_run_folder_that_does_not_load(tmp_path):
-    """A run folder whose settings do not load (a file being written) leaves the project as it was, and a path that does
-    not exist is refused in plain words."""
+    """A run folder whose settings or lens do not load (a file being written) leaves the project as it was, and a path
+    that does not exist is refused in plain words."""
     p = Project()
     (tmp_path / "config.json").write_text('{"layers_um": [0.2')
     with pytest.raises(ValueError):
         p.open(tmp_path)
-    assert p.run_dir is None and p.run_state()["dir"] is None
+    start = tmp_path / "start.json"
+    lens.example_triplet().to_json(start)
+    cfg = DesignConfig(layers_um=(0.25,) * 3, grid=32, lens=str(start), half_diagonal_mm=1.8)
+    (tmp_path / "config.json").write_text(json.dumps(dataclasses.asdict(cfg)))
+    (tmp_path / "lens.json").write_text(start.read_text()[:200])          # the lens of the run, being written
+    before = p.cfg, p.lens, p.half, p.notes, p.version
+    with pytest.raises(ValueError):
+        p.open(tmp_path)
+    assert (p.cfg, p.lens, p.half, p.notes, p.version) == before and p.run_dir is None and p.run_state()["dir"] is None
     with pytest.raises(ValueError, match="no such run folder or design file"):
         p.open(tmp_path / "rn")
 

@@ -25,6 +25,7 @@ a lens it is at that image height (pupil.LensOptics).  Heights of a stack are in
 from __future__ import annotations
 
 import base64
+import contextlib
 import dataclasses
 import json
 import math
@@ -198,6 +199,16 @@ class Project:
         self.hist, self.mtime = [], mtime
         self.version += 1
 
+    @contextlib.contextmanager
+    def kept(self):
+        """The project as it was before the block if the block raises: configure and refresh only set attributes."""
+        before = dict(self.__dict__)
+        try:
+            yield
+        except Exception:
+            self.__dict__.update(before)
+            raise
+
     def open(self, path, layers_um=None):
         """Open a run folder of routercam design (config.json, history.json, theta.npz) or a design file (npz with mask
         [L, N, N] and a [L], or theta, a and beta); layers_um: the layer thicknesses of a design file."""
@@ -209,9 +220,10 @@ class Project:
                 if not (path / "config.json").exists():
                     raise ValueError(f"{path} is not a design run (no config.json)")
                 cfg, left = config_from(json.loads((path / "config.json").read_text()))
-                self.run_dir = path
-                self.configure(cfg, left=left)
-                self.refresh()
+                with self.kept():                           # a folder that does not load leaves the project as it was
+                    self.run_dir = path
+                    self.configure(cfg, left=left)
+                    self.refresh()
                 return
             with np.load(path) as z:
                 key = "mask" if "mask" in z.files else "theta"

@@ -834,7 +834,7 @@ $('btnRun').onclick = () => dialog('dlgRun', (e) => {
     design_crops: pathOf(e.design_crops.value), filters: pathOf(e.filters.value), noise,
     lens_lr: e.lensRun.disabled ? 0 : +e.lens_lr.value,
     lens_variables: LENS_VARIABLES.filter((k) => e['lens_' + k].checked) };
-  await api('start', { out: pathOf(e.out.value), config, init: +e.init.value, device: e.device.value.trim() || 'cpu',
+  await api('start', { out: pathOf(e.out.value), config, init: +e.init.value, device: e.device.value,
     threads: +e.threads.value, synthetic: e.synthetic.checked, on_filters: e.design.value === 'router_cf' }, true);
   S.rows = [];
   S.running = true;                                   // until the state of the run says otherwise

@@ -156,7 +156,7 @@ class Handler(BaseHTTPRequestHandler):
             return self.call(u.path[5:], {k: v[0] for k, v in parse_qs(u.query).items()})
         name = u.path.lstrip("/") or "index.html"
         f = STATIC / name
-        if "/" in name or "\\" in name or not f.is_file():
+        if "/" in name or "\\" in name or f.parent != STATIC or not f.is_file():
             return self.reply(404, b"not found", "text/plain")
         ctype = mimetypes.guess_type(name)[0] or "application/octet-stream"
         self.reply(200, f.read_bytes(), "text/javascript" if name.endswith(".js") else ctype)

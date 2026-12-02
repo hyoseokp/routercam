@@ -341,10 +341,12 @@ def test_defocus_of_the_transfer_model():
     assert torch.allclose(out[0], out[1], rtol=1e-9, atol=1e-12) and not torch.allclose(out[0], out[2], rtol=1e-3, atol=1e-6)
 
 
-def test_server(project):
+def test_server(project, tmp_path, monkeypatch):
     httpd = make_server(project, 0)
     threading.Thread(target=httpd.serve_forever, daemon=True).start()
     url = f"http://127.0.0.1:{httpd.server_address[1]}"
+    (tmp_path / "x.txt").write_text("x")
+    monkeypatch.chdir(tmp_path)
 
     def get(path):
         with urllib.request.urlopen(url + path) as r:
@@ -360,7 +362,8 @@ def test_server(project):
         req = urllib.request.Request(url + "/api/pixel", json.dumps(dict(fields=dict(spacer_um=1.0))).encode(), method="POST")
         assert json.loads(urllib.request.urlopen(req).read())["pixel"]["spacer_um"] == 1.0
         for path, code in (("/api/field?x=9&y=9", 400), ("/api/nothing", 404), ("/../model.py", 404),
-                           ("/api/stop", 405)):                    # a request that changes the project takes POST
+                           ("/api/stop", 405),                     # a request that changes the project takes POST
+                           (f"/{tmp_path.drive}x.txt", 404)):      # a file of the current folder of another drive
             with pytest.raises(urllib.error.HTTPError) as err:
                 get(path)
             assert err.value.code == code

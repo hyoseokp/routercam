@@ -812,6 +812,7 @@ $('btnRun').onclick = () => dialog('dlgRun', (e) => {
     : c.photodiode;                                   // a router on color filters is designed on silicon
   e.cfa_model.value = c.cfa_model;
   e.init.value = 0.5;
+  e.device.innerHTML = S.state.devices.map((d) => `<option>${d}</option>`).join('');
   e.device.value = 'cpu';
   e.threads.value = S.state.threads;
   e.noise.value = Object.keys(c.noise).length ? JSON.stringify(c.noise) : '';

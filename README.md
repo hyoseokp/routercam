@@ -52,14 +52,14 @@ routercam gui --lens triplet                                # an empty stack beh
   the top of the stack down to the photodiode plane; continued in SiO2, they meet at the focus of the lens. The rays
   give the directions of the plane waves, not the width of the light: in the solve every plane wave lights the whole
   unit cell. The beam shown is the one whose chief ray ends at the center of the unit, and the dashed line is that
-  refracted chief ray, along which the layers are moved. Three devices are shown and solved alike: the router pixel,
-  the color-filter pixel, and the router on color filters (the filters and grid of the color-filter pixel on the
-  photodiodes under the router). **Pixel** sets the architecture and the photodiode model.
+  refracted chief ray, along which the layers are moved. Three pixel types are shown and solved alike: the router
+  pixel, the color-filter pixel, and the router on color filters (the filters and grid of the color-filter pixel on
+  the photodiodes under the router). **Pixel** sets the architecture and the photodiode model.
 * **Pupil and solution.** The pupil in direction-sine space, one cell per plane wave, colored by weight, by wavefront
   error (a lens) or, after **Solve**, by the photodiode that receives the plane wave. Solve runs the coupled-wave
   solver for the thresholded pattern at the selected point, as the test does, with the orders and the pupil grid of the
   ribbon. It gives the light on the photodiode plane at the nine wavelengths, for the whole pupil or for one plane wave,
-  and the spectral response of the four photodiodes, drawn together for the devices that were solved at the point.
+  and the spectral response of the four photodiodes, drawn together for the pixel types that were solved at the point.
 * **Design run.** **Start** runs `routercam design` in a process of its own, or resumes the run of a folder, and the
   page follows the folder: objective, gain by exposure, shift coefficients and beta against the step, the layer patterns
   and the 3D stack as they change, and with "after each step" the solution as well. A run that was started elsewhere,
@@ -76,7 +76,7 @@ routercam gui --lens triplet                                # an empty stack beh
 <td width="50%" valign="top"><a href="docs/gui_plane.png"><img src="docs/gui_plane.png" alt="The stack with its layers apart and the photodiode plane tab"></a><br>
 <sub><b>Layers and light.</b> The stack exploded, and the light on the photodiode plane at the nine wavelengths.</sub></td>
 <td width="50%" valign="top"><a href="docs/gui_devices.png"><img src="docs/gui_devices.png" alt="A color-filter pixel cut by the section plane and the spectral response tab"></a><br>
-<sub><b>Three devices.</b> The color-filter pixel in section, and the spectral responses of the router pixel, the
+<sub><b>Three pixel types.</b> The color-filter pixel in section, and the spectral responses of the router pixel, the
 color-filter pixel and the router on color filters at one sensor point.</sub></td>
 </tr>
 <tr>
@@ -100,7 +100,7 @@ folder of the run.</sub></td>
 </table>
 
 The 3D views use three.js, which the page loads from a CDN, so the browser needs network access the first time. Solve
-runs on the CPU with up to four threads unless `--threads` says otherwise, or on the GPU from the device menu of the
+runs on the CPU with up to four threads unless `--threads` says otherwise, or on the GPU from the compute menu of the
 ribbon, which is there when the CUDA kernels of spectra-rcwa can be compiled (torch 2.8 or newer).
 
 ## Install

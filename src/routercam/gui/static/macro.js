@@ -40,7 +40,8 @@ export class MacroView {
     this.rays = new THREE.Group();
     this.mark = new THREE.Group();
     this.active = new THREE.Group();
-    vp.scene.add(this.root, this.rays, this.mark, this.active);
+    this.solved = new THREE.Group();
+    vp.scene.add(this.root, this.rays, this.mark, this.active, this.solved);
     vp.onClick((e) => {
       const hit = this.sensor && vp.pick(e, [this.sensor]);
       if (hit) onPick(hit.point.y, hit.point.z);
@@ -162,6 +163,20 @@ export class MacroView {
       ring.quaternion.copy(FACE);
       ring.position.copy(P(x, y, -0.005 * h));
       this.active.add(ring);
+    }
+    this.vp.dirty = true;
+  }
+
+  // Sensor points [x, y] that have a solution, as rings of 5.5 % of the half diagonal around those of setActive.
+  setSolved(points) {
+    dispose(this.solved);
+    const h = this.geo.sensor.half;
+    for (const [x, y] of points) {
+      const ring = new THREE.Mesh(new THREE.RingGeometry(0.046 * h, 0.055 * h, 32),
+        new THREE.MeshBasicMaterial({ color: 0x1f6fb2, side: THREE.DoubleSide }));
+      ring.quaternion.copy(FACE);
+      ring.position.copy(P(x, y, -0.007 * h));
+      this.solved.add(ring);
     }
     this.vp.dirty = true;
   }

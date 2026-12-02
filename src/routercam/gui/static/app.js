@@ -63,7 +63,10 @@ const macroVp = new Viewport($('macro'), { up: [0, 0, 1], axes: ['z', 'x', 'y'],
   views: { iso: [-0.55, -0.7, 0.45], top: [0, -0.002, 1], front: [0, -1, 0], side: [-1, 0, 0] } });
 const microVp = new Viewport($('micro'), { up: [0, 0, 1], axes: ['x', 'y', 'z'], unit: 'um',
   views: { iso: [0.75, -1, 0.7], top: [0, -0.002, 1], front: [0, -1, 0], side: [1, 0, 0] } });
-const macro = new MacroView(macroVp, (x, y) => select(x, y));
+const macro = new MacroView(macroVp, (x, y) => {    // a click on the ring of a solved point selects that point
+  const s = Object.values(S.sols).find((q) => Math.hypot(q.x - x, q.y - y) < 0.055 * S.state.half);
+  select(s ? s.x : x, s ? s.y : y);
+});
 const micro = new MicroView(microVp, (k) => selectLayer(k));
 
 // Sensor point (mm) of a field point (chief-ray angle, azimuth) of the design.
@@ -103,6 +106,12 @@ function showLens(fit) {
   if (fit) macroVp.fit(box, macroVp.views.iso);
   for (const [name, on] of Object.entries(S.hidden)) macro.setVisible(name, !on);
   drawRings();
+  drawSolved();
+}
+
+// The points that have a solution as rings on the sensor, of the radius within which a click selects them.
+function drawSolved() {
+  macro.setSolved(Object.values(S.sols).map((s) => [s.x, s.y]));
 }
 
 // The field points of the last design step as rings on the sensor, none without a step.
@@ -299,6 +308,7 @@ async function solve() {
       return;
     }
     S.sols[device] = { ...res, id, maps: maps.map((m) => ({ data: floats(m.data), max: m.max })) };
+    drawSolved();
     S.wave = -1;
     status(`solved: ${res.n} plane waves x ${S.state.wavelengths.length} wavelengths, ${2 * res.orders + 1} x `
       + `${2 * res.orders + 1} orders, ${((performance.now() - t0) / 1000).toFixed(1)} s`);

@@ -684,14 +684,15 @@ async function poll() {
     S.followed = !r.running && r.exit === null && !!r.dir && r.age !== null && r.age < Math.max(600, 3 * (r.per_step || 0))
       && done < r.steps;
     const live = r.running || S.followed;
-    const left = live && r.per_step ? `, ${timeText((r.steps - done) * r.per_step)} left` : '';
-    S.progress = { left: left.slice(2), written: r.age === null ? null : Date.now() - 1000 * r.age };
+    const left = live && r.per_step && done < r.steps ? timeText((r.steps - done) * r.per_step) : '';
+    S.progress = { left, written: r.age === null ? null : Date.now() - 1000 * r.age };
+    const rest = left ? `, ${left} left` : '';
     badge.textContent = live ? `${r.running ? 'running' : 'following'}, step ${done} of ${r.steps} `
-      + `(${Math.round(100 * done / r.steps)} %)${left}`
+      + `(${Math.round(100 * done / r.steps)} %)${rest}`
       : r.dir ? (r.stopped ? `stopped at step ${done} of ${r.steps}` : r.exit ? `stopped (exit ${r.exit})`
         : `step ${done} of ${r.steps}`) : 'no run';
     badge.className = 'badge' + (live ? ' running' : r.exit && !r.stopped ? ' failed' : '');
-    $('statusRight').textContent = live ? `design run: step ${done} of ${r.steps}${left}` : '';
+    $('statusRight').textContent = live ? `design run: step ${done} of ${r.steps}${rest}` : '';
     $('btnStop').disabled = !r.running;
     $('btnRun').disabled = r.running;
     showLog(r.log);

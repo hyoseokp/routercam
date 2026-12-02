@@ -367,10 +367,14 @@ def test_server(project):
         with pytest.raises(urllib.error.HTTPError) as err:                 # a page of another site may not post
             urllib.request.urlopen(other)
         assert err.value.code == 403
-        project.patterns = lambda: [][0]
-        with pytest.raises(urllib.error.HTTPError) as err:                 # any error of the model is answered
-            get("/api/patterns")
-        assert err.value.code == 400 and json.loads(err.value.read())["error"].startswith("IndexError")
+        for answer, error in ((lambda: [][0], "IndexError: "), (lambda: [np.float32(0.5)], "TypeError: ")):
+            project.patterns = answer                                      # any error of the model or of its answer
+            with pytest.raises(urllib.error.HTTPError) as err:
+                get("/api/patterns")
+            assert err.value.code == 400 and json.loads(err.value.read())["error"].startswith(error)
+        with pytest.raises(urllib.error.HTTPError) as err:                 # a message of the model comes alone
+            get("/api/field?x=9&y=9")
+        assert json.loads(err.value.read())["error"] == "the point is outside the sensor"
     finally:
         httpd.shutdown()
         httpd.server_close()

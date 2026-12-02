@@ -139,10 +139,11 @@ class Handler(BaseHTTPRequestHandler):
         if name not in ROUTES:
             return self.reply(404, b'{"error": "unknown request"}')
         try:
-            out = ROUTES[name](self.project, q)
+            body = json.dumps(clean(ROUTES[name](self.project, q))).encode()
         except Exception as ex:
-            return self.reply(400, json.dumps(dict(error=f"{type(ex).__name__}: {ex}"[:400])).encode())
-        self.reply(200, json.dumps(clean(out)).encode())
+            text = str(ex) if isinstance(ex, (ValueError, RuntimeError)) else f"{type(ex).__name__}: {ex}"
+            return self.reply(400, json.dumps(dict(error=text[:400])).encode())
+        self.reply(200, body)
 
     def do_GET(self):
         if not self.local():

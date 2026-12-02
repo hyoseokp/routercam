@@ -59,7 +59,7 @@ def test_views_of_a_sensor_point(project):
     assert json.dumps(p.state()) and p.patterns()["fill"] == pytest.approx(p.mask.mean((1, 2)).tolist())
 
 
-def test_lens_views(project):
+def test_lens_views(project, tmp_path):
     """With the example triplet: the lens outline, the chief ray on the point and the other rays within the transverse
     aberration of it, another wavelength beside it (lateral color), and a pupil grid fine enough for the f/4 pupil."""
     p = project
@@ -76,6 +76,11 @@ def test_lens_views(project):
     f = p.field(1.2, 0.9)
     assert f["n"] > 30 and f["ds"] < 0.05 and 0.5 < f["illumination"] < 1.0
     assert len(f["opd_waves"]) == 9 and max(f["opd_rms"]) < 0.5
+    unnamed = lens.example_triplet()
+    unnamed.name = ""
+    unnamed.to_json(tmp_path / "unnamed.json")
+    p.set_optics(str(tmp_path / "unnamed.json"))
+    assert p.state()["lens"] == p.lens_geometry()["name"] == "lens"           # a lens to the page, by any name
 
 
 def test_prescription_that_cannot_be_traced(project, tmp_path):

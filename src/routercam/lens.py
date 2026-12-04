@@ -217,7 +217,8 @@ class Lens:
                 return p[:, 2] - zv[i] - z, torch.where(df.abs() > 1e-9, df, torch.ones_like(df))
 
             with torch.no_grad():                 # Newton steps; the last one, below, carries the derivatives
-                t = (zv[i] - o[:, 2]) / d[:, 2]
+                t = torch.zeros_like(o[:, 2])     # from the last point: from the vertex plane, a ray far from the axis
+                                                  # can end on a second crossing beyond the rim of a curled surface
                 for _ in range(NEWTON - 1):
                     f, df = miss(t)
                     if not bool((f.abs() > 1e-13).any()):

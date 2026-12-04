@@ -95,6 +95,28 @@ def linewidth_penalty(fil, radius_um, beta, px, eta_e=0.75, eta_d=0.25):
     return (rp * w * torch.clamp(fil - eta_e, max=0) ** 2).mean(), ((1 - rp) * w * torch.clamp(eta_d - fil, max=0) ** 2).mean()
 
 
+def disk(diameter_px, device=None):
+    """Disk of the given diameter in grid cells (the cells whose centers lie within half of it)."""
+    r = diameter_px / 2
+    n = int(math.ceil(r))
+    t = torch.arange(-n, n + 1, device=device, dtype=torch.float32)
+    return ((t[:, None] ** 2 + t[None, :] ** 2) <= r * r).float()
+
+
+def open_close(mask, diameter_px):
+    """Binary patterns [L, N, N] cleaned for a minimum feature: a periodic opening with a disk of this diameter in grid cells
+    (narrower lines go), then a periodic closing (narrower gaps are filled)."""
+    k = disk(diameter_px, mask.device)
+    n, full = k.shape[0] // 2, float(k.sum())
+
+    def hits(m):
+        y = torch.nn.functional.pad(m[:, None].float(), (n, n, n, n), mode="circular")
+        return torch.nn.functional.conv2d(y, k[None, None])[:, 0]
+    m = mask.bool()
+    m = hits(hits(m) > full - 0.5) > 0.5                # erosion, then dilation
+    return hits(hits(m) > 0.5) > full - 0.5             # dilation, then erosion
+
+
 def linewidth_violations(mask, width_um, px):
     """Area fractions of solid narrower than width_um (removed by a periodic opening with a disk of that diameter) and of gaps
     narrower than it (filled by a closing)."""

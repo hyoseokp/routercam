@@ -83,6 +83,9 @@ def test_merit():
     num = [(objective.merit(d + eps * e[i])[0] - objective.merit(d - eps * e[i])[0]) / (2 * eps) for i in range(3)]
     assert np.allclose(g, num, atol=1e-6)
     assert v < d.mean()
+    # without the mean only what lies under the floor counts: nothing far above it, and the slope k0 / n far below
+    p, gp = objective.merit(np.array([8.0, -8.0]), gain=0.0)
+    assert p == pytest.approx(-3.0 * 8.0 / 2, abs=1e-6) and gp == pytest.approx([0.0, 1.5], abs=1e-6)
 
 
 def test_exposure_gain():
@@ -113,3 +116,30 @@ def test_design_and_test_run(tmp_path):
     res = evaluate(z["mask"], z["a"], (0.25, 0.25), crops, filt, fields=[(12.5, 22.5)], weights=[1.0], exposures=[40.0, 640.0],
                    ds=0.2, orders=2, seeds=1, filters_on_router=True, device="cpu", log=lambda *a: None)
     assert np.all(np.isfinite(res["gain_db"])) and len(res["router_filter"][0][0]) == 6
+
+
+def test_open_close_for_a_minimum_feature():
+    """Cleaning a binary pattern for a minimum feature: a line and a gap narrower than the disk go, a wide bar stays, and
+    what is left passes the linewidth check of that width."""
+    m = torch.zeros(1, 64, 64, dtype=torch.bool)
+    m[0, 5:41, 4:7] = True                                  # a line 3 cells wide
+    m[0, 5:41, 20:45] = True                                # a bar 25 cells wide, cut by a gap 2 cells wide
+    m[0, 5:41, 32:34] = False
+    out = pattern.open_close(m, 9)
+    assert not out[0, 20, 5] and out[0, 20, 32] and out[0, 20, 25]
+    lines, gaps = pattern.linewidth_violations(out[0].numpy(), 9.0, 1.0)
+    assert lines < 0.005 and gaps < 0.005
+
+
+def test_edge_thresholds_move_an_edge():
+    """The eroded and dilated thresholds of robust_um move the edges of a filtered bar by that much: the bar thresholded at
+    them is narrower and wider by twice robust_um, to a grid cell."""
+    from routercam.design import DesignConfig, density_filter, edge_thresholds
+    cfg = DesignConfig(grid=128, period_um=1.28, linewidth_um=0.1, robust_um=0.02)
+    e, n, d = edge_thresholds(cfg)
+    assert n == 0.5 and e > 0.5 and d == pytest.approx(1 - e)
+    bar = torch.zeros(128, 128, dtype=torch.float64)
+    bar[40:80] = 1.0                                        # 40 cells = 0.4 um
+    f = density_filter(cfg, bar)[:, 0]
+    width = {eta: int((f > eta).sum()) for eta in (e, n, d)}
+    assert width[n] == 40 and abs(width[e] - 36) <= 1 and abs(width[d] - 44) <= 1

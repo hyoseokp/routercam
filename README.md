@@ -306,6 +306,64 @@ and `optimize` lowers it by gradient steps, opening the stop and the field only 
 starting prescription this refinement does not reach the aperture and field of a phone lens; it is meant for a
 prescription that is already close, given with `--start`.
 
+**How a design step uses its gradients** (`DesignConfig`). The loop of the paper draws two field points at every step,
+raises beta by comparing the means of six steps, sets the Adam momentum to zero where the gradient changed sign, and
+updates the shift coefficients, the gap and the focus by Adam. Four settings change one of these each. `field_order =
+"cycle"` goes through the field points of each stratum in a shuffled order, every point once per pass, and
+`fields_per_step` takes more points of the second stratum per step. `beta_rule = "pass"` raises beta when the mean of
+the step objective over such a pass is not above that of the pass before it by more than the standard error of the
+difference, or after `beta_passes` passes. `momentum_reset = False` keeps the momentum. `scalar_rate` (um^2 per dB)
+moves the shift coefficients, the gap and the focus in proportion to the running mean of their gradient, no farther per
+step than their learning rates, where an Adam step has the same length on a weak slope as on a steep one. They are meant
+for a pattern near binary, where the gradients of the field points oppose each other and the step objective differs more
+between field points than it gains in a pass.
+
+**Fine detail in the design** (`detail_crops`). The scenes of the design crops are mostly smooth, so their color
+difference hardly falls when fine detail is lost. `detail_crops` names an npz of crops in the format of the design crops
+that hold fine detail only, such as slanted edges, zone plates, gratings and fine textures. They are scored apart at
+`detail_exposures` (2560 and 10240 photons, where the color difference is blur and aliasing more than noise), and where
+the gain of the router over the CFA on them lies under `detail_floor_db` the objective is lowered by `detail_weight` dB
+per dB. A gain above the floor earns nothing, so the term only keeps a design from paying for the scenes with its
+detail. The rows of `history.json` hold `detail_db`, and an evaluation `score_detail_db` and `score_net`, the score with
+the penalty, by which the best design is kept.
+
+**Thresholded steps** (`ste`, `clean_um`). With `ste` every step solves the thresholded pattern, so the objective of a
+step is that of a binary design, and the gradient reaches the densities through the projected pattern of the current
+beta (a straight-through estimate). `clean_um` removes from the thresholded pattern the lines and the gaps narrower than
+that width, by a periodic opening and closing with a disk of that diameter, before it is shifted and solved; the
+evaluations and `best_binary.npz` hold the cleaned pattern. Together they keep every step a design that can be made,
+without a grey stage or a linewidth penalty.
+
+**Edges, starts and resumes** (`robust_um`, `mean_free_steps`, `widen_steps`, `widen_deg`, `beta_every`, `stop_at_max`).
+With `robust_um` every step and evaluation also solves the pattern eroded and dilated by that much per edge: the
+thresholds of the filtered density are those that move the edge of a filtered straight step inward and outward by
+`robust_um`, and the objective is the mean over the three patterns (the robust formulation of topology optimization).
+With a conic density filter (`linewidth_um` and `linewidth_weight` 0) this keeps the design working over an etch bias of
+that size, which thin lines and small dots do not survive. Evaluations then hold `score_eroded`, `score_dilated` and
+`score_robust`, by which the best design is kept. `mean_free_steps` takes the mean of the gradient of each layer out
+over the first steps of a run: from a uniform start the first gradient mostly asks for more SiN everywhere, and without
+its mean a pattern grows instead. `widen_steps` draws the field points of the first steps only up to a chief-ray angle
+that grows from the center to the corner of the sensor. `widen_deg` widens at the pace of the run instead: the points
+are drawn up to `widen_from_deg` until the step objective stands still (the test of `beta_hold`), then up to `widen_deg`
+more, and so on to the corner; beta stays at its start until then, and the shift coefficients stay while the angle is
+below `split_deg`, where they hardly change the objective. A start designed for the center alone thus becomes one for
+the whole sensor while it is still grey. `beta_every` then raises beta every so many steps, so that a run ends binary in
+a known number of steps, and `stop_at_max` ends it at the first evaluation once that many steps have run at `beta_max`.
+A run saves the Adam state with its pattern (`optimizer.pt`), and a resumed run goes on with it.
+
+**Search over random starts** (`routercam search`, `routercam.search`). A run from one start climbs the nearest optimum.
+A search runs several grey random starts as straight-through runs with a minimum feature (`ste`, `clean_um`, and a conic
+density filter: `linewidth_um` with `linewidth_weight` 0) and after every rung of steps lets the better part of them go
+on (successive halving) until one is left. Every step of every start solves a binary pattern that keeps the minimum
+feature, so the starts can be compared at any step and the one that wins can be made as it stands. A start is 0.5 + m +
+0.25 z, with z a mirror-symmetric random field smoothed by the conic filter and m spread from -0.15 to 0.05 over the
+starts, so that their patterns differ in topology and in the share of SiN. The folder holds a run folder per start, one
+cache for all of them, and `search.json` with the scores at the ends of the rungs.
+
+```bash
+routercam search search.json out --starts 8 --rungs 20,20,200 --keep 0.5 --device cuda
+```
+
 **Processing and metrics as sensor teams report them** (`routercam.isp`, `routercam.metrics`, `routercam metrics`). Each
 sensor gets its own white balance (from the gray patch) and color correction matrix (from the noise-free ColorChecker,
 white kept neutral). The metrics are the CIEDE2000 of the 24 patch colors and per pixel, the luminance SNR of an 18 %

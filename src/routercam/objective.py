@@ -20,14 +20,15 @@ from .decoder import decoder_form
 EXPOSURES = (10.0, 40.0, 160.0, 640.0, 2560.0, 10240.0)
 
 
-def merit(d, floor=0.0, k0=3.0, d0=0.25):
-    """(J, dJ/dd) for the gains d [exposure] in dB; floor None: the plain mean."""
+def merit(d, floor=0.0, k0=3.0, d0=0.25, gain=1.0):
+    """(J, dJ/dd) for the gains d [exposure] in dB; floor None: the plain mean.  gain: the weight of the mean of d; with 0
+    only the part below the floor counts, a penalty that is zero well above it."""
     d = np.asarray(d, float)
     n = len(d)
     if floor is None:
         return float(d.mean()), np.full(n, 1.0 / n)
     x = (float(floor) - d) / d0
-    return float(d.mean() - k0 * d0 * np.logaddexp(0.0, x).mean()), (1.0 + k0 / (1.0 + np.exp(-x))) / n
+    return float(gain * d.mean() - k0 * d0 * np.logaddexp(0.0, x).mean()), (gain + k0 / (1.0 + np.exp(-x))) / n
 
 
 def bayer_penalty(H0, filters, weight=1.0, margin=0.05):
@@ -88,7 +89,7 @@ class _Gain(torch.autograd.Function):
                 f = -20.0 / math.log(10.0) / (de * len(idx))
                 grads.append((f * Hl.grad, f * H0l.grad))
                 Hl.grad, H0l.grad = None, None
-        val, w = merit(d, obj.floor, obj.k0, obj.d0)
+        val, w = merit(d, obj.floor, obj.k0, obj.d0, obj.gain)
         gH, gH0 = torch.zeros_like(H), torch.zeros_like(H0)
         for wj, (a, b) in zip(w, grads):
             gH += float(wj) * a
@@ -107,13 +108,13 @@ class GainObjective:
     """J at one field point for transfer functions (H, H0) of transfer.TransferModel.
 
     dec: decoder.Decoder on the design crops; cfa: cfa_table() of the CFA at the same field point; floor, k0, d0: the soft
-    penalty of merit(); qe: what decoder_form multiplies the transfer functions by (default: the quantum efficiency of the
-    constants); obj.last holds d at every exposure after a call."""
+    penalty of merit() and gain its weight of the mean; qe: what decoder_form multiplies the transfer functions by
+    (default: the quantum efficiency of the constants); obj.last holds d at every exposure after a call."""
 
-    def __init__(self, dec, cfa, exposures=EXPOSURES, floor=0.0, k0=3.0, d0=0.25, qe=None):
+    def __init__(self, dec, cfa, exposures=EXPOSURES, floor=0.0, k0=3.0, d0=0.25, qe=None, gain=1.0):
         self.dec, self.cfa, self.exposures = dec, cfa, tuple(float(p) for p in exposures)
         self.qe = dec.qe if qe is None else qe
-        self.floor, self.k0, self.d0 = floor, k0, d0
+        self.floor, self.k0, self.d0, self.gain = floor, k0, d0, gain
         self.single = dec.cd == torch.complex64
         self.last = None
 
@@ -126,4 +127,5 @@ class GainObjective:
             de = torch.stack([expected_de(self.dec, Hv, H0v, p, idx).mean() for p in self.exposures])
             d = 20.0 * torch.log10(self.cfa[:, idx].mean(1) / de)
             self.last = d.cpu().numpy()
-            return torch.as_tensor(merit(self.last, self.floor, self.k0, self.d0)[0], device=H.device, dtype=torch.float64)
+            return torch.as_tensor(merit(self.last, self.floor, self.k0, self.d0, self.gain)[0], device=H.device,
+                                   dtype=torch.float64)

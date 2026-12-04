@@ -1,6 +1,7 @@
-"""Command line: routercam design | evaluate | gain | metrics | lens | gui.
+"""Command line: routercam design | search | evaluate | gain | metrics | lens | gui.
 
   routercam design CONFIG.json OUT_DIR [--init START.npz | --init 0.5] [--device cpu]
+  routercam search CONFIG.json OUT_DIR [--starts 8] [--rungs 20,20,200] [--keep 0.5] [--seed 0] [--device cpu]
   routercam evaluate DESIGN.npz OUT.json --crops TEST.npz --filters CFA.csv [--layers 0.25x16] [--map] [--ladder] [--cfa-only]
   routercam gain DESIGN_TEST.json CFA_CURVE.json
   routercam metrics H_router_0.npz H_cfa_0.npz --chart CHART.csv [--noise full_well=6000,prnu=0.01,adc_gain=0.25,adc_bits=14]
@@ -40,6 +41,14 @@ def main(argv=None):
     d.add_argument("out")
     d.add_argument("--init", required=True, help="npz with theta [L, N, N] (and a, beta), or a number for a uniform start")
     d.add_argument("--device", default=None)
+    s = sub.add_parser("search", help="random starts with a minimum feature, the better half going on after each rung")
+    s.add_argument("config", help="JSON with fields of routercam.design.DesignConfig, with ste and clean_um")
+    s.add_argument("out")
+    s.add_argument("--starts", type=int, default=8, help="number of grey random starts")
+    s.add_argument("--rungs", default="20,20,200", help="steps of each rung, comma separated")
+    s.add_argument("--keep", type=float, default=0.5, help="share of the starts that goes on after a rung")
+    s.add_argument("--seed", type=int, default=0)
+    s.add_argument("--device", default=None)
     e = sub.add_parser("evaluate", help="standard test of a design and of the CFA")
     e.add_argument("design", help="best_binary.npz of a design run (mask, a)")
     e.add_argument("out", help="JSON with the color differences")
@@ -112,6 +121,14 @@ def main(argv=None):
         init = float(args.init) if args.init.replace(".", "", 1).isdigit() else args.init
         best = run(cfg, args.out, init=init, device=args.device)
         print("best", best)
+    elif args.cmd == "search":
+        from .design import DesignConfig
+        from .search import search
+        cfg = json.loads(open(args.config, encoding="utf8").read())
+        cfg = DesignConfig(**{k: tuple(v) if isinstance(v, list) else v for k, v in cfg.items()})
+        name, score = search(cfg, args.out, starts=args.starts, rungs=tuple(int(v) for v in args.rungs.split(",")),
+                             keep=args.keep, seed=args.seed, device=args.device)
+        print("best", name, score)
     elif args.cmd == "evaluate":
         from . import gain as G
         from .evaluate import RINGS, evaluate

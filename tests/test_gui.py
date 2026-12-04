@@ -381,7 +381,7 @@ def test_start_in_the_folder_of_another_run(tmp_path, idle_runs):
     np.savez(run / "theta.npz", theta=np.full((3, 32, 32), 0.5, np.float32), a=[1.0, 0.8, 0.6], step=4, beta=8.0)
     with pytest.raises(ValueError, match="3 layers on a pattern grid of 32"):
         p.start_run(run, dict(layers_um=[0.25, 0.25], grid=32), synthetic=True)
-    (run / "config.json").write_text(json.dumps(dict(dataclasses.asdict(cfg), field_order="cycle")))
+    (run / "config.json").write_text(json.dumps(dict(dataclasses.asdict(cfg), layer_order="cycle")))
     with pytest.raises(ValueError, match="another version"):
         p.start_run(run, dataclasses.asdict(cfg), synthetic=True)
     assert not idle_runs and sorted(f.name for f in run.iterdir()) == ["config.json", "theta.npz"]
@@ -421,12 +421,12 @@ def test_run_folder_of_another_version(tmp_path):
     """A run folder written by another version of the package opens: the settings that this version does not know, also
     those of a pixel, are left out and named."""
     d = dataclasses.asdict(DesignConfig(layers_um=(0.25, 0.25), grid=32, steps=7))
-    d.update(field_order="cycle", pixel=dict(gap_um=0.2, sparkle=1.0))
+    d.update(layer_order="cycle", pixel=dict(gap_um=0.2, sparkle=1.0))
     (tmp_path / "config.json").write_text(json.dumps(d))
     p = Project()
     p.open(tmp_path)
     assert p.cfg.steps == 7 and p.pixel.gap_um == 0.2 and p.state()["opened"] == str(tmp_path)
-    assert p.state()["notes"][0] == "settings of another version of routercam, left out: field_order, pixel.sparkle"
+    assert p.state()["notes"][0] == "settings of another version of routercam, left out: layer_order, pixel.sparkle"
 
 
 def test_run_folder_of_another_machine(tmp_path):

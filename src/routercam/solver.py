@@ -10,13 +10,26 @@ from __future__ import annotations
 import dataclasses
 
 import torch
-from spectra_rcwa import ColorRouterForward, Ray, Stack, lapack
+from spectra_rcwa import Ray, RCWAForward, Stack
 
 from .materials import permittivity
 from .pupil import ray_angles
 
 WAVELENGTHS_NM = (420.0, 450.0, 470.0, 510.0, 540.0, 570.0, 600.0, 635.0, 670.0)
-RETRY_NUDGES = (0.0, 5.0e-4)        # relative frequency shifts for a solve that is not finite at the default 1e-4
+RAYLEIGH_NUDGE = 1.0e-4             # relative frequency shift of every solve, off the Rayleigh points, as in the paper
+RETRY_NUDGES = (0.0, 5.0e-4)        # the shifts for a solve that is not finite at that one
+
+
+def _palette(materials, fwd):
+    """Permittivities [wavelength, material] of materials given as numbers or functions of the wavelength in um."""
+    table = [[complex(m(w / 1000.0) if callable(m) else m) for m in materials] for w in fwd.wavelengths_nm]
+    return torch.tensor(table, dtype=fwd.cdt, device=fwd.device)
+
+
+def _matrices(fwd, palette, labels):
+    """Permittivity matrices of a layer given as a map of material labels: the value k of a sample selects palette[:, k]
+    (absorbing: Im > 0).  spectra_rcwa takes them in place of a density."""
+    return fwd.permittivity_matrices(palette[:, labels.round().long()])
 
 
 class StackSolver:
@@ -35,17 +48,17 @@ class StackSolver:
         self.layers_um = [float(d) for d in layers_um]
         self.stack = Stack(period_um=(period_um, period_um), thickness_um=sum(self.layers_um), density_shape=(grid, grid),
                            fourier_orders=(orders, orders), eps_design=permittivity("SiN"), eps_fill=permittivity("SiO2"),
-                           eps_in=1.0, eps_out=eps_out or permittivity("SiO2"), detector_z_um=spacer_um)
+                           eps_in=1.0, eps_out=eps_out or permittivity("SiO2"), detector_z_um=spacer_um,
+                           rayleigh_nudge=RAYLEIGH_NUDGE)
         self.rays = [Ray(t, p, 1.0) for t, p in ray_angles(sx, sy)]
         self.wavelengths_nm = tuple(float(w) for w in wavelengths_nm)
         self.kw = dict(rays=self.rays, wavelengths_nm=self.wavelengths_nm, device=device, dtype=dtype)
-        self.fwd = ColorRouterForward(stack=self.stack, **self.kw)
+        self.fwd = RCWAForward(stack=self.stack, **self.kw)
         self.device = self.fwd.device
-        self.below, self.below_fwd = None, None
+        self.below = None
         if below:
             mats, lay = below
-            self.below_fwd = MaterialForward(materials=[m if callable(m) else (lambda w, m=m: m) for m in mats],
-                                             stack=self.stack, **self.kw)
+            self.palette = _palette(mats, self.fwd)
             self.below = [(lab if torch.is_tensor(lab) else torch.full((grid, grid), float(lab))).to(self.device, torch.float32)
                           for lab, _ in lay], [float(d) for _, d in lay]
         self.retry = {}
@@ -58,7 +71,8 @@ class StackSolver:
         if not self.below:
             return []
         with torch.no_grad():
-            return [self.below_fwd.layer_block(lab, d, solves=solves) for lab, d in zip(*self.below)]
+            return [self.fwd.layer_block(_matrices(self.fwd, self.palette, lab), d, solves=solves)
+                    for lab, d in zip(*self.below)]
 
     def _field(self, densities, thicknesses, solves):
         fwd = self.fwd
@@ -74,7 +88,7 @@ class StackSolver:
                 break
             if nudge not in self.retry:
                 st = dataclasses.replace(self.stack, rayleigh_nudge=nudge)
-                self.retry[nudge] = ColorRouterForward(stack=st, **self.kw)
+                self.retry[nudge] = RCWAForward(stack=st, **self.kw)
             redo = self.retry[nudge].stack_field(list(zip(densities, thicknesses)), solves=[solves[k] for k in bad])
             ok = [i for i in range(len(bad)) if bool(torch.isfinite(redo[i]).all())]
             if ok:
@@ -118,23 +132,6 @@ class StackSolver:
         return float(value), rho.grad.detach(), amps
 
 
-class MaterialForward(ColorRouterForward):
-    """ColorRouterForward whose layers are maps of material labels: the value k of a sample selects materials[k], a number or
-    a function of the wavelength in um giving the relative permittivity (absorbing: Im > 0)."""
-
-    def __init__(self, *, materials, **kw):
-        super().__init__(**kw)
-        table = [[complex(m(w / 1000.0) if callable(m) else m) for m in materials] for w in self.wavelengths_nm]
-        self.palette = torch.tensor(table, dtype=self.cdt, device=self.device)
-
-    def _econv(self, labels):
-        idx = labels.detach().round().long()
-        eps = self.palette[:, idx].permute(1, 0, 2, 3)
-        spec = (torch.fft.fft2(eps) / (self.shape[0] * self.shape[1])).reshape(-1, *self.shape)
-        e = torch.complex(spec.real[:, self.conv_ix, self.conv_iy], spec.imag[:, self.conv_ix, self.conv_iy])
-        return e, lapack.inv(e)
-
-
 class MaterialStackSolver:
     """Field below a stack whose layers are maps of material labels, at one field point, for evaluation (no gradient).
 
@@ -148,12 +145,14 @@ class MaterialStackSolver:
         mag = [abs(complex(e(0.55))) for e in eps]
         self.stack = Stack(period_um=(period_um, period_um), thickness_um=1.0, density_shape=(grid, grid),
                            fourier_orders=(orders, orders), eps_design=eps[mag.index(max(mag))],
-                           eps_fill=eps[mag.index(min(mag))], eps_in=1.0, eps_out=eps_out, detector_z_um=0.0)
+                           eps_fill=eps[mag.index(min(mag))], eps_in=1.0, eps_out=eps_out, detector_z_um=0.0,
+                           rayleigh_nudge=RAYLEIGH_NUDGE)
         self.rays = [Ray(t, p, 1.0) for t, p in ray_angles(sx, sy)]
         self.wavelengths_nm = tuple(float(w) for w in wavelengths_nm)
-        self.kw = dict(materials=eps, rays=self.rays, wavelengths_nm=self.wavelengths_nm, device=device, dtype=dtype)
-        self.fwd = MaterialForward(stack=self.stack, **self.kw)
+        self.kw = dict(rays=self.rays, wavelengths_nm=self.wavelengths_nm, device=device, dtype=dtype)
+        self.fwd = RCWAForward(stack=self.stack, **self.kw)
         self.device = self.fwd.device
+        self.palette = _palette(eps, self.fwd)
         self.grid = grid
         self.retry = {}
         n = len(self.fwd.solve_spec)
@@ -165,7 +164,7 @@ class MaterialStackSolver:
         for lab, d in layers:
             if not torch.is_tensor(lab):
                 lab = torch.full((self.grid, self.grid), float(lab), device=self.device)
-            out.append((lab.to(self.device, torch.float32), float(d)))
+            out.append((_matrices(self.fwd, self.palette, lab.to(self.device, torch.float32)), float(d)))
         return out
 
     def field(self, layers, chunk=None):
@@ -181,7 +180,7 @@ class MaterialStackSolver:
                 if not bad:
                     break
                 if nudge not in self.retry:
-                    self.retry[nudge] = MaterialForward(stack=dataclasses.replace(self.stack, rayleigh_nudge=nudge), **self.kw)
+                    self.retry[nudge] = RCWAForward(stack=dataclasses.replace(self.stack, rayleigh_nudge=nudge), **self.kw)
                 redo = self.retry[nudge].stack_field(lay, solves=[solves[k] for k in bad])
                 ok = [i for i in range(len(bad)) if bool(torch.isfinite(redo[i]).all())]
                 if ok:
@@ -206,19 +205,21 @@ class MaterialStackSolver:
         lay, fwd = self._layers(layers), self.fwd
         with torch.no_grad():
             fwd._prepare()
-            e_all, einv_all = fwd._econv(torch.stack([lab for lab, _ in lay]))
+            e_all, einv_all = fwd._rows([m for m, _ in lay])
             items = [(fwd._solves(slot, solves), d) for slot, (_, d) in enumerate(lay)]
             out, top, state = adjoint.solve_stack(fwd, e_all, einv_all, items)
             segs = state.segs
-            if state.top_inv is None:                              # the top layer went through its S-matrix
-                e, first = segs[0].below(segs[0].tx @ segs[0].a_top), 1
-            else:
-                e, first = top, 0
-            if probe < first or not isinstance(segs[probe], adjoint._Recursion):
-                raise ValueError("the probe layer must be a thin layer below the top layer")
-            for seg in segs[first:probe + 1]:
+            if not isinstance(segs[probe], adjoint._Recursion):
+                raise ValueError("the probe layer must be a thin layer")
+            e = top if state.top_inv is None else state.first      # below the first step of a thin layer on top
+            for seg in segs[:probe + 1]:                           # down to the probe layer, as solve_stack goes
                 if isinstance(seg, adjoint._Block):
-                    e = seg.below(seg.tx @ (seg.inv_top @ e))
+                    if seg.x_top is not None:
+                        a = seg.a_top
+                    elif not seg.linked:
+                        a = adjoint._mul(seg.inv_top, e)
+                    a = adjoint._mul(seg.tx, a)                    # the wave going down below the block
+                    e = seg.below(a)
                 else:
                     for d in seg.ds:
                         e = d @ e

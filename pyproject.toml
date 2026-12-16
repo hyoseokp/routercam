@@ -7,11 +7,11 @@ name = "routercam"
 version = "1.0.0"
 description = "Camera model (lens pupil, color router, photodiodes, noise, decoder, CIEDE2000) and design loop for multilayer color routers"
 readme = "README.md"
-license = "MIT"
-license-files = ["LICENSE"]
+license = "MIT AND Apache-2.0"
+license-files = ["LICENSE", "licenses/*"]
 authors = [{ name = "Hyoseok Park" }]
 requires-python = ">=3.10"
-dependencies = ["torch>=2.6", "numpy>=2", "scipy", "spectra-rcwa>=1.1.1"]
+dependencies = ["torch>=2.6", "numpy>=2", "scipy", "spectra-rcwa>=1.7.4,<1.8"]
 
 [project.optional-dependencies]
 test = ["pytest"]

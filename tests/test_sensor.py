@@ -44,6 +44,18 @@ def test_material_solver_matches_density_solver(toy):
     assert float((ms.field([(m[0], 0.25), (m[1], 0.25)]) - a).abs().max()) == 0.0
 
 
+def test_surface_field_under_thick_layers(toy):
+    """The surface field at the bottom of the last layer is the field below the stack, under layers of every kind of step:
+    thin ones and thick ones next to each other, which spectra_rcwa solves through their S-matrices."""
+    m = torch.as_tensor((toy_density() > 0.5).astype(np.float32))
+    ms = solver.MaterialStackSolver(toy["sx"], toy["sy"], [M.permittivity("SiO2"), M.permittivity("SiN")], M.permittivity("Si"),
+                                    grid=TOY["grid"], orders=TOY["orders"], device="cpu")
+    for depths in ((0.25, 0.25), (2.0, 2.0), (0.25, 2.0), (2.0, 0.25)):
+        layers = [(m[0], depths[0]), (m[1], depths[1]), (1, 0.065)]
+        out, e, h, inc = ms.field_and_surface(layers, probe=2)
+        assert float((e - out).abs().max()) < 1e-5 and float((ms.field(layers) - out).abs().max()) == 0.0
+
+
 def _solve_after_set_num_threads():
     lab = torch.as_tensor((toy_density()[0] > 0.5).astype(np.float32))
     ms = solver.MaterialStackSolver(np.array([0.1]), np.array([0.05]), [M.permittivity("SiO2"), M.permittivity("SiN")],

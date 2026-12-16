@@ -108,15 +108,16 @@ ribbon offers when the CUDA kernels of spectra-rcwa can be compiled (torch 2.8 o
 ## Install
 
 Python 3.10 or newer, NumPy 2, PyTorch 2.6 or newer (2.8 or newer for the complex64 CUDA kernels of spectra-rcwa).
-spectra-rcwa is installed from its repository first:
+spectra-rcwa 1.7.4 or a later 1.7 release is installed with the package:
 
 ```bash
-pip install "spectra-rcwa @ git+https://github.com/hyoseokp/spectra-rcwa@v1.1.1"
+git clone https://github.com/hyoseokp/routercam
+cd routercam
 pip install -e ".[test]"
 ```
 
 A design step and the standard test need a GPU (one design step of the 16-layer router solves the stack 702 to 810
-times, one standard test 7065 times). The tests run on a CPU in under a minute.
+times, one standard test 7065 times). The tests run on one CPU thread in 15 to 30 minutes.
 
 ### A first look without data
 
@@ -411,9 +412,10 @@ the exposure gain. The silicon photodiodes are checked against thin-film optics 
 slanted-edge SFR against the response of an ideal pixel aperture. The data behind the graphical interface is checked
 against the test, and a short design run is followed from its folder. The tests use one thread, and a solve with four
 threads is checked against it in a process of its own: after `torch.set_num_threads` with more than one thread, PyTorch
-with MKL on Windows returns wrong inverses for a batch of matrices of 150 and more, which spectra-rcwa 1.1.1 takes one
+with MKL on Windows returns wrong inverses for a batch of matrices of 150 and more, which spectra-rcwa takes one
 matrix at a time.
 
 ## License
 
-MIT, see `LICENSE`.
+MIT, see `LICENSE`. The example phone lens (`src/routercam/phone6.json`) is adapted from
+[DeepLens](https://github.com/vccimaging/DeepLens), Apache License 2.0, see `licenses/DeepLens.txt`.

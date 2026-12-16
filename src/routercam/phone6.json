@@ -1,5 +1,6 @@
 {
  "name": "phone lens, 6 elements, f/2.3",
+ "source": "cellphone lens of 80 deg of DeepLens (github.com/vccimaging/DeepLens), Copyright 2026 KAUST Computational Imaging Group, Xinge Yang, Apache License 2.0; changed: surfaces with a coefficient of r^2 written as parabolas",
  "surfaces": [
   {
    "curvature": 0.0,

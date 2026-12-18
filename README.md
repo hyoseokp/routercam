@@ -118,6 +118,9 @@ pip install -e ".[test]"
 
 A design step and the standard test need a GPU (one design step of the 16-layer router solves the stack 702 to 810
 times, one standard test 7065 times). The tests run on one CPU thread in 15 to 30 minutes.
+`chunks` splits the solves of one field point into batches, so that fewer are in memory at once: a field of
+`design.json` for a design run and `--chunks` for `routercam evaluate`. On a GPU with 12 GB the standard test of the
+16-layer router runs with `--chunks 64` (10 GB, about half an hour).
 
 ### A first look without data
 

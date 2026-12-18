@@ -3,6 +3,7 @@
   routercam design CONFIG.json OUT_DIR [--init START.npz | --init 0.5] [--device cpu]
   routercam search CONFIG.json OUT_DIR [--starts 8] [--rungs 20,20,200] [--keep 0.5] [--seed 0] [--device cpu]
   routercam evaluate DESIGN.npz OUT.json --crops TEST.npz --filters CFA.csv [--layers 0.25x16] [--map] [--ladder] [--cfa-only]
+            [--chunks 64]
   routercam gain DESIGN_TEST.json CFA_CURVE.json
   routercam metrics H_router_0.npz H_cfa_0.npz --chart CHART.csv [--noise full_well=6000,prnu=0.01,adc_gain=0.25,adc_bits=14]
   routercam lens LENS.json [--elements 5] [--half-diagonal 3] [--fno 2] [--half-field 38] [--steps 600] [--start LENS.json]
@@ -80,6 +81,8 @@ def main(argv=None):
     e.add_argument("--keep-transfer", default=None, help="folder that receives the transfer functions in decoder form")
     e.add_argument("--noise", default="", help=NOISE_HELP)
     e.add_argument("--device", default=None)
+    e.add_argument("--chunks", type=int, default=1,
+                   help="batches of the solves of one field point; more batches use less GPU memory")
     g = sub.add_parser("gain", help="exposure gains of a test against the CFA curve")
     g.add_argument("test", help="JSON written by routercam evaluate for the design")
     g.add_argument("curve", help="JSON written by routercam evaluate --ladder --cfa-only")
@@ -161,7 +164,7 @@ def main(argv=None):
                        if args.focus_above is None else args.focus_above,
                        cfa_only=args.cfa_only, filters_on_router=args.on_filters, skip_failed=args.map, device=args.device,
                        photodiode=args.photodiode, cfa_model=args.cfa_model, keep_transfer=args.keep_transfer,
-                       noise=args.noise or None, pixel=pixel(args.pixel, spacer_um=args.spacer),
+                       noise=args.noise or None, pixel=pixel(args.pixel, spacer_um=args.spacer), chunks=args.chunks,
                        cfa_pixel=pixel(args.cfa_pixel, microlens=True, filters=args.filters), optics=optics)
         with open(args.out, "w", encoding="utf8") as fh:
             json.dump(res, fh)
